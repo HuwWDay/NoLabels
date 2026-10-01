@@ -11,8 +11,9 @@ from sklearn.metrics import pairwise_distances
 import numpy as np
 
 def find_medoid(points: np.ndarray) -> int:
-    dists = pairwise_distances(points, metric="sqeuclidean")
-    return int(np.argmin(dists.sum(axis=1)))
+    centroid = np.mean(points, axis=0)
+    sq_norms = np.sum(points ** 2, axis=1)
+    return int(np.argmin(sq_norms - 2.0 * (points @ centroid)))
 
 
 class DriftGuidedActiveLearner:
@@ -38,7 +39,12 @@ class DriftGuidedActiveLearner:
         flat_feats = images.view(M, -1).cpu().numpy()
 
         # 1. Unsupervised spatial partitioning (Theorem 10)
-        kmeans = KMeans(n_clusters=self.num_spatial_cells, random_state=42, n_init=5)
+        kmeans = KMeans(
+            n_clusters=self.num_spatial_cells,
+            random_state=42,
+            n_init=5,
+            algorithm="lloyd"
+        )
         cluster_assignments = kmeans.fit_predict(flat_feats)
 
         # 2. Get historical model posterior predictions
