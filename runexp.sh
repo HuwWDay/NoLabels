@@ -8,6 +8,8 @@
 #SBATCH --mem=16G
 #SBATCH --time=02:00:00
 #SBATCH --array=0-9
+#SBATCH --mail-user=huw.day@bristol.ac.uk
+#SBATCH --mail-type=END,FAIL
 
 # Create output log directory if it doesn't exist
 mkdir -p logs
