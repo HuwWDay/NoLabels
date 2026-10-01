@@ -1,7 +1,6 @@
 """
-collate_and_plot.py: Aggregates CSV results across all runs, seeds, and budgets.
-Generates publication-quality Matplotlib figures (without plt.title) and formats
-LaTeX tables for Section 7 of the paper.
+collate_and_plot.py: Aggregates metrics across seeds and produces individual
+summary CSVs and publication plots for each (dataset, loss_type) combination.
 """
 
 import os
@@ -11,139 +10,146 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 
-def load_all_metrics(results_dir: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Finds and concatenates all metrics and loss CSVs in the results directory."""
-    metric_files = glob.glob(os.path.join(results_dir, "metrics_*.csv"))
-    loss_files = glob.glob(os.path.join(results_dir, "loss_*.csv"))
+def load_all_metrics(search_dirs: list[str]) -> pd.DataFrame:
+    """Recursively collects and concatenates all metrics_*.csv files."""
+    files = []
+    for d in search_dirs:
+        if os.path.exists(d):
+            files.extend(glob.glob(os.path.join(d, "metrics_*.csv")))
+            files.extend(glob.glob(os.path.join(d, "**", "metrics_*.csv"), recursive=True))
 
-    if not metric_files:
-        raise FileNotFoundError(f"No metrics CSVs found in {results_dir}")
+    files = list(set(files))
+    if not files:
+        raise FileNotFoundError(f"No metrics_*.csv files located in {search_dirs}")
 
-    df_metrics = pd.concat([pd.read_csv(f) for f in metric_files], ignore_index=True)
-    df_loss = pd.concat([pd.read_csv(f) for f in loss_files], ignore_index=True) if loss_files else pd.DataFrame()
+    print(f"Found {len(files)} metric files. Loading data...")
+    df_list = [pd.read_csv(f) for f in files]
+    full_df = pd.concat(df_list, ignore_index=True)
 
-    return df_metrics, df_loss
+    # Standardize passive baseline tagging to strategy='passive', budget=0
+    full_df["strategy"] = full_df["strategy"].replace({"passive_kd": "passive", "none": "passive"})
+    full_df["budget"] = full_df["budget"].fillna(0).astype(int)
+
+    return full_df
 
 
-def plot_budget_vs_accuracy(df: pd.DataFrame, output_dir: str):
-    """
-    Plots Instance Classification Accuracy on the drifting task (Task 3)
-    as a function of Active Budget B across strategies.
-    """
-    datasets = df["dataset"].unique()
-    loss_types = df["loss_type"].unique()
+def process_dataset_loss_pairs(df: pd.DataFrame, output_dir: str = "./figures_summary"):
+    os.makedirs(output_dir, exist_ok=True)
 
-    palette = {
-        "medoid": "#1f77b4",       # Solid blue (proposed)
+    # Extract all distinct (dataset, loss_type) pairings
+    pairs = df[["dataset", "loss_type"]].drop_duplicates().values
+
+    # Aesthetic configurations
+    color_map = {
+        "medoid": "#1f77b4",       # Solid blue
         "uncertainty": "#ff7f0e",  # Orange
         "random": "#2ca02c",       # Green
-        "passive_kd": "#7f7f7f"    # Gray
+        "passive": "#7f7f7f"       # Gray dashed
     }
-    markers = {"medoid": "o", "uncertainty": "s", "random": "^", "passive_kd": "x"}
+    marker_map = {"medoid": "o", "uncertainty": "s", "random": "^", "passive": "x"}
 
-    for d_name in datasets:
-        for l_type in loss_types:
-            sub = df[(df["dataset"] == d_name) & 
-                     (df["loss_type"] == l_type) & 
-                     (df["evaluated_at_phase"] == 3) & 
-                     (df["target_task"] == 3)]
+    for dataset_name, loss_type in pairs:
+        print(f"\nProcessing: Dataset='{dataset_name}' | Loss='{loss_type}'")
 
-            if sub.empty:
-                continue
+        # 1. Filter for current dataset & loss at the final evaluation phase
+        sub = df[(df["dataset"] == dataset_name) & 
+                 (df["loss_type"] == loss_type) & 
+                 (df["evaluated_at_phase"] == 3)]
 
-            fig, ax = plt.subplots(figsize=(6, 4), dpi=300)
+        if sub.empty:
+            print(f"  Warning: No phase 3 evaluations for {dataset_name} + {loss_type}. Skipping.")
+            continue
 
-            for strat in ["medoid", "uncertainty", "random"]:
-                strat_data = sub[sub["strategy"] == strat]
-                if strat_data.empty:
+        # 2. Compute seed-level aggregates per (strategy, budget, target_task)
+        agg = sub.groupby(["strategy", "budget", "target_task"])["accuracy"].agg(
+            mean_acc="mean",
+            std_acc="std",
+            count="count"
+        ).reset_index()
+
+        agg["sem_acc"] = agg["std_acc"] / np.sqrt(agg["count"].clip(lower=1))
+
+        # 3. Pivot into a structured summary table for Tasks 1, 2, and 3
+        summary_table = agg.pivot(
+            index=["strategy", "budget"],
+            columns="target_task",
+            values=["mean_acc", "std_acc"]
+        )
+
+        # Flatten multi-level columns
+        summary_table.columns = [f"task_{col[1]}_{col[0].replace('_acc', '')}" for col in summary_table.columns]
+        summary_table = summary_table.reset_index().sort_values(by=["strategy", "budget"])
+
+        # Export individual summary CSV
+        csv_filename = os.path.join(output_dir, f"summary_{dataset_name}_{loss_type}.csv")
+        summary_table.to_csv(csv_filename, index=False)
+        print(f"  [Saved Summary CSV]: {csv_filename}")
+
+        # 4. Generate side-by-side plot: Task 3 (Drift Adaptation) and Task 1 (Retention)
+        fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), dpi=300, sharex=True)
+
+        # Plot for Task 3 (Current Real Drift Task)
+        ax_drift = axes[0]
+        # Plot for Task 1 (Historical Task 1 Retention)
+        ax_ret = axes[1]
+
+        for target_task_id, ax, label_y in [
+            (3, ax_drift, "Task 3 (Real Drift) Accuracy (%)"),
+            (1, ax_ret, "Task 1 (Retention) Accuracy (%)")
+        ]:
+            task_data = agg[agg["target_task"] == target_task_id]
+
+            # Check if a passive baseline (budget=0) exists to draw reference line
+            passive_row = task_data[task_data["strategy"] == "passive"]
+            if not passive_row.empty:
+                p_mean = passive_row["mean_acc"].values[0]
+                p_sem = passive_row["sem_acc"].values[0]
+                ax.axhline(p_mean, color=color_map["passive"], linestyle="--", lw=1.5, label="Passive (B=0)")
+                ax.axhspan(p_mean - p_sem, p_mean + p_sem, color=color_map["passive"], alpha=0.12)
+
+            # Plot active strategies across budgets
+            active_strats = [s for s in ["medoid", "uncertainty", "random"] if s in task_data["strategy"].unique()]
+            for strat in active_strats:
+                s_data = task_data[task_data["strategy"] == strat].sort_values("budget")
+                if s_data.empty:
                     continue
 
-                agg = strat_data.groupby("budget")["accuracy"].agg(["mean", "std", "count"]).reset_index()
-                agg["sem"] = agg["std"] / np.sqrt(agg["count"].clip(lower=1))
-
                 ax.plot(
-                    agg["budget"],
-                    agg["mean"],
-                    marker=markers.get(strat, "o"),
+                    s_data["budget"],
+                    s_data["mean_acc"],
+                    marker=marker_map.get(strat, "o"),
                     lw=2,
-                    color=palette.get(strat, "#000000"),
-                    label=f"Strategy: {strat.capitalize()}"
+                    color=color_map.get(strat, "#000000"),
+                    label=strat.capitalize()
                 )
                 ax.fill_between(
-                    agg["budget"],
-                    agg["mean"] - agg["sem"],
-                    agg["mean"] + agg["sem"],
-                    color=palette.get(strat, "#000000"),
+                    s_data["budget"],
+                    s_data["mean_acc"] - s_data["sem_acc"],
+                    s_data["mean_acc"] + s_data["sem_acc"],
+                    color=color_map.get(strat, "#000000"),
                     alpha=0.15
                 )
 
-            # Passive reference (budget = 0)
-            passive_sub = df[(df["dataset"] == d_name) & 
-                             (df["loss_type"] == l_type) & 
-                             (df["strategy"] == "passive_kd") & 
-                             (df["evaluated_at_phase"] == 3) & 
-                             (df["target_task"] == 3)]
-            if not passive_sub.empty:
-                pass_mean = passive_sub["accuracy"].mean()
-                ax.axhline(pass_mean, color=palette["passive_kd"], linestyle="--", label="Passive (B=0)")
+            ax.set_xlabel("Active Labelling Budget (B)")
+            ax.set_ylabel(label_y)
+            ax.set_ylim([0, 105])
+            ax.grid(True, linestyle="--", alpha=0.5)
 
-            ax.set_xlabel("Label Budget (B)")
-            ax.set_ylabel("Drift Phase Accuracy (%)")
-            ax.grid(True, linestyle="--", alpha=0.6)
-            ax.legend(frameon=True, loc="lower right")
-            plt.tight_layout()
+        # Deduplicate and place a single clean legend above or inside
+        axes[0].legend(frameon=True, loc="lower right")
+        axes[1].legend(frameon=True, loc="lower left")
 
-            save_path = os.path.join(output_dir, f"fig_budget_recovery_{d_name}_{l_type}.png")
-            fig.savefig(save_path)
-            plt.close(fig)
-            print(f"[Generated Figure]: {save_path}")
-
-    """
-    Generates a LaTeX table reporting Task 3 (Current Drift Task) and
-    Task 1 (Historical Retention) across strategies and budgets.
-    """
-    # Evaluate at final phase 3
-    final_eval = df[df["evaluated_at_phase"] == 3]
-
-    grouped = final_eval.groupby(
-        ["dataset", "loss_type", "strategy", "budget", "target_task"]
-    )["accuracy"].agg(["mean", "std"]).reset_index()
-
-    # Pivot into Task 1 (Old) and Task 3 (Current)
-    pivot_mean = grouped.pivot(
-        index=["dataset", "loss_type", "strategy", "budget"],
-        columns="target_task",
-        values="mean"
-    ).reset_index()
-
-    pivot_std = grouped.pivot(
-        index=["dataset", "loss_type", "strategy", "budget"],
-        columns="target_task",
-        values="std"
-    ).reset_index()
-
-    merged = pd.merge(pivot_mean, pivot_std, on=["dataset", "loss_type", "strategy", "budget"], suffixes=("_mean", "_std"))
-
-    # Format cell strings: Mean \pm Std
-    merged["Task 1 (Old)"] = merged.apply(lambda r: f"{r['1_mean']:.2f} $\\pm$ {r['1_std']:.2f}" if pd.notnull(r['1_std']) else f"{r['1_mean']:.2f}", axis=1)
-    merged["Task 3 (Drift)"] = merged.apply(lambda r: f"{r['3_mean']:.2f} $\\pm$ {r['3_std']:.2f}" if pd.notnull(r['3_std']) else f"{r['3_mean']:.2f}", axis=1)
-
-    out_table = merged[["dataset", "loss_type", "strategy", "budget", "Task 1 (Old)", "Task 3 (Drift)"]]
-    latex_code = out_table.to_latex(index=False, escape=False)
-
-    tex_path = os.path.join(output_dir, "active_summary_table.tex")
-    with open(tex_path, "w") as f:
-        f.write(latex_code)
-    print(f"[Generated LaTeX Table]: {tex_path}")
+        plt.tight_layout()
+        plot_filename = os.path.join(output_dir, f"plot_{dataset_name}_{loss_type}.png")
+        fig.savefig(plot_filename)
+        plt.close(fig)
+        print(f"  [Saved Plot]: {plot_filename}")
 
 
 if __name__ == "__main__":
-    RESULTS_DIR = "./results_active"
-    PLOTS_DIR = "./results/plots"
-    os.makedirs(PLOTS_DIR, exist_ok=True)
+    # Point this list to wherever your CSVs are stored
+    DIRECTORIES_TO_SCAN = ["./results", "./results_active"]
+    OUTPUT_DIRECTORY = "./figures_summary"
 
-    metrics_df, loss_df = load_all_metrics(RESULTS_DIR)
-    print(f"Loaded {len(metrics_df)} evaluation rows across all runs.")
-
-    # Plot Budget vs. Recovery Accuracy
-    plot_budget_vs_accuracy(metrics_df, output_dir=PLOTS_DIR)
+    metrics_df = load_all_metrics(DIRECTORIES_TO_SCAN)
+    process_dataset_loss_pairs(metrics_df, output_dir=OUTPUT_DIRECTORY)

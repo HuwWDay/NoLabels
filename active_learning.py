@@ -8,11 +8,9 @@ from sklearn.cluster import KMeans
 from sklearn.metrics import pairwise_distances
 
 
+import numpy as np
+
 def find_medoid(points: np.ndarray) -> int:
-    """
-    Returns the index (within points) of the medoid:
-    the sample minimizing the sum of squared Euclidean distances to all other points.
-    """
     dists = pairwise_distances(points, metric="sqeuclidean")
     return int(np.argmin(dists.sum(axis=1)))
 
