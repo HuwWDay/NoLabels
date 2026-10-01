@@ -1,0 +1,7 @@
+dataset,loss_type,strategy,budget,seed,evaluated_at_phase,target_task,accuracy
+cmnist,prop,random,500,42,1,1,82.32000000000001
+cmnist,prop,random,500,42,2,1,78.4
+cmnist,prop,random,500,42,2,2,81.07
+cmnist,prop,random,500,42,3,1,42.63
+cmnist,prop,random,500,42,3,2,52.6
+cmnist,prop,random,500,42,3,3,81.54

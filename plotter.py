@@ -98,8 +98,6 @@ def plot_budget_vs_accuracy(df: pd.DataFrame, output_dir: str):
             plt.close(fig)
             print(f"[Generated Figure]: {save_path}")
 
-
-def generate_latex_table(df: pd.DataFrame, output_dir: str):
     """
     Generates a LaTeX table reporting Task 3 (Current Drift Task) and
     Task 1 (Historical Retention) across strategies and budgets.
@@ -140,15 +138,12 @@ def generate_latex_table(df: pd.DataFrame, output_dir: str):
 
 
 if __name__ == "__main__":
-    RESULTS_DIR = "./results"
+    RESULTS_DIR = "./results_active"
     PLOTS_DIR = "./results/plots"
     os.makedirs(PLOTS_DIR, exist_ok=True)
 
     metrics_df, loss_df = load_all_metrics(RESULTS_DIR)
     print(f"Loaded {len(metrics_df)} evaluation rows across all runs.")
 
-    # 1. Plot Budget vs. Recovery Accuracy
+    # Plot Budget vs. Recovery Accuracy
     plot_budget_vs_accuracy(metrics_df, output_dir=PLOTS_DIR)
-
-    # 2. Export LaTeX summary table
-    generate_latex_table(metrics_df, output_dir=PLOTS_DIR)
