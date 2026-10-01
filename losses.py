@@ -19,33 +19,39 @@ class BagProportionLoss(nn.Module):
 
     def forward(
         self,
-        predicted_probs: torch.Tensor,   # Shape: (B, C)
-        bag_indices: torch.Tensor,       # Shape: (B,)
+        predicted_probs: torch.Tensor,    # Shape: (B, C)
+        bag_indices: torch.Tensor,        # Shape: (B,)
         ground_truth_priors: torch.Tensor # Shape: (K, C)
     ) -> torch.Tensor:
-        num_bags = ground_truth_priors.shape[0]
-        num_classes = ground_truth_priors.shape[1]
         device = predicted_probs.device
+        num_bags, num_classes = ground_truth_priors.shape
+
+        # Ensure ground truth priors reside on the compute device
+        if ground_truth_priors.device != device:
+            ground_truth_priors = ground_truth_priors.to(device)
 
         # Compute empirical predicted bag distributions: \hat{\pi}_k
-        # Accumulate sums via scatter_add
         bag_indices_expanded = bag_indices.unsqueeze(1).expand(-1, num_classes)
         bag_sums = torch.zeros(num_bags, num_classes, device=device)
         bag_sums.scatter_add_(0, bag_indices_expanded, predicted_probs)
 
-        # Count occurrences per bag
+        # Count occurrences per bag in the current mini-batch
         bag_counts = torch.zeros(num_bags, 1, device=device)
-        bag_counts.scatter_add_(0, bag_indices.unsqueeze(1), torch.ones_like(bag_indices.unsqueeze(1), dtype=torch.float32))
-        
-        # Avoid division by zero for unselected bags in partial minibatches
+        bag_counts.scatter_add_(
+            0,
+            bag_indices.unsqueeze(1),
+            torch.ones_like(bag_indices.unsqueeze(1), dtype=torch.float32)
+        )
+
+        # Mask active bags present in this batch
         active_mask = (bag_counts.squeeze(1) > 0)
         bag_probs = bag_sums[active_mask] / (bag_counts[active_mask] + self.eps)
-        true_priors = ground_truth_priors[active_mask].to(device)
+        true_priors = ground_truth_priors[active_mask]
 
         # D_KL(\pi_k || \hat{\pi}_k) = \sum \pi_k * log(\pi_k / \hat{\pi}_k)
         true_priors = torch.clamp(true_priors, min=self.eps)
         bag_probs = torch.clamp(bag_probs, min=self.eps)
-        
+
         kl_div = torch.sum(true_priors * (torch.log(true_priors) - torch.log(bag_probs)), dim=1)
         return torch.mean(kl_div)
 
