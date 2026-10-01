@@ -18,11 +18,18 @@ from models import ContinualMLP, ContinualWrapper
 from active_learning import DriftGuidedActiveLearner
 
 
-def evaluate_task(model: torch.nn.Module, test_x: torch.Tensor, test_y: torch.Tensor, batch_size: int = 512) -> float:
+def evaluate_task(
+    model: torch.nn.Module,
+    test_x: torch.Tensor,
+    test_y: torch.Tensor,
+    batch_size: int = 512
+) -> dict[str, float]:
+    """Computes top-1 instance classification accuracy."""
     model.eval()
     correct = 0
     total = len(test_y)
     device = next(model.parameters()).device
+
     with torch.no_grad():
         for i in range(0, total, batch_size):
             bx = test_x[i:i + batch_size].to(device)
@@ -30,7 +37,9 @@ def evaluate_task(model: torch.nn.Module, test_x: torch.Tensor, test_y: torch.Te
             logits = model(bx)
             preds = torch.argmax(logits, dim=1)
             correct += (preds == by).sum().item()
-    return (correct / total) * 100.0
+
+    acc = (correct / total) * 100.0
+    return {"accuracy": acc}
 
 
 def select_uncertainty_samples(model: torch.nn.Module, instances: torch.Tensor, budget: int, batch_size: int = 512) -> list[int]:
@@ -74,10 +83,21 @@ def run_active_experiment(
         input_dim = 3 * 28 * 28
         num_classes = 10
         num_phases = 3
+        # NEW (Option 1: Full Symmetric Permutation):
         cmnist_configs = [
             {"id": 0, "hue": 0.0, "real_drift": None},
             {"id": 1, "hue": 20.0, "real_drift": None},
-            {"id": 2, "hue": 40.0, "real_drift": {3: 8, 8: 3, 4: 9, 9: 4}},
+            {
+                "id": 2,
+                "hue": 40.0,
+                "real_drift": {
+                    0: 1, 1: 0,
+                    2: 3, 3: 2,
+                    4: 5, 5: 4,
+                    6: 7, 7: 6,
+                    8: 9, 9: 8
+                }
+            },
         ]
     else:
         stream = TabularStream(dataset_name=dataset_name, root=data_dir)
@@ -220,8 +240,12 @@ def run_active_experiment(
 
         model.freeze_teacher()
 
+        # NEW:
         for seen_idx, (t_x, t_y) in enumerate(eval_cache):
-            acc = evaluate_task(model.backbone, t_x, t_y)
+            metrics = evaluate_task(model.backbone, t_x, t_y)
+            acc = metrics["accuracy"]
+            print(f"  Task {seen_idx + 1} Acc: {acc:.2f}%")
+
             evaluation_records.append({
                 "dataset": dataset_name,
                 "loss_type": loss_type,
