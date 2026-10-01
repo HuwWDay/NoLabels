@@ -58,18 +58,23 @@ class SurrogateSetClassificationLoss(nn.Module):
     def __init__(self, priors: torch.Tensor, eps: float = 1e-7):
         super().__init__()
         self.eps = eps
-        # priors: (K, C)
-        # Compute transition matrix Q_t where Q_t[k, c] = P(Z=k | Y=c)
-        # P(Z=k | Y=c) = P(Y=c | Z=k) * P(Z=k) / P(Y=c)
+        
+        device = priors.device
+        dtype = priors.dtype
         num_bags, num_classes = priors.shape
-        p_z = torch.ones(num_bags) / num_bags
-        p_y = (priors.T @ p_z) # Marginal class prior P(Y)
 
-        q_matrix = torch.zeros(num_bags, num_classes)
+        # Uniform bag distribution P(Z) on the same device and dtype
+        p_z = torch.ones(num_bags, device=device, dtype=dtype) / num_bags
+        
+        # Marginal class prior P(Y)
+        p_y = priors.T @ p_z  # Shape: (C,)
+
+        # Construct transition matrix Q_t where Q_t[k, c] = P(Z=k | Y=c)
+        q_matrix = torch.zeros(num_bags, num_classes, device=device, dtype=dtype)
         for c in range(num_classes):
             if p_y[c] > 0:
                 q_matrix[:, c] = (priors[:, c] * p_z) / p_y[c]
-        
+
         self.register_buffer("Q", q_matrix)  # Shape: (K, C)
 
     def forward(
@@ -78,7 +83,6 @@ class SurrogateSetClassificationLoss(nn.Module):
         bag_targets: torch.Tensor      # Shape: (B,)
     ) -> torch.Tensor:
         # P_theta(Z=k | x) = \sum_c Q[k, c] * P_theta(Y=c | x)
-        # P(Z | x) = predicted_probs @ Q^T -> Shape: (B, K)
         prob_bag_assignment = torch.matmul(predicted_probs, self.Q.T)
         prob_bag_assignment = torch.clamp(prob_bag_assignment, min=self.eps)
 

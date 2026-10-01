@@ -122,7 +122,7 @@ def run_active_experiment(
         input_dim = 3 * 28 * 28
         num_classes = 10
         num_phases = 3
-        # Phase 3 introduces real drift via label permutation[cite: 3, 4, 8]
+        # Phase 3 introduces real drift via label permutation
         cmnist_configs = [
             {"id": 0, "hue": 0.0, "real_drift": None},
             {"id": 1, "hue": 20.0, "real_drift": None},
@@ -134,14 +134,14 @@ def run_active_experiment(
         num_classes = stream.num_classes
         num_phases = 3
 
-    # 2. Continual architecture setup[cite: 8]
-    backbone = ContinualMLP(input_dim=input_dim, num_classes=num_classes)[cite: 8]
-    model = ContinualWrapper(backbone).to(device)[cite: 8]
+    # 2. Continual architecture setup
+    backbone = ContinualMLP(input_dim=input_dim, num_classes=num_classes)
+    model = ContinualWrapper(backbone).to(device)
 
-    lr = 3e-3[cite: 8]
-    weight_decay = 1e-4[cite: 8]
+    lr = 3e-3
+    weight_decay = 1e-4
     batch_size = 256
-    lambda_kd = 0.05 if loss_type == "prop" else 0.10[cite: 9]
+    lambda_kd = 0.05 if loss_type == "prop" else 0.10
 
     eval_cache = []
     evaluation_records = []
@@ -172,14 +172,14 @@ def run_active_experiment(
             )
             bagged_data = stream.create_bagged_dataset(
                 train_x, train_y, num_bags=100, bag_size=100, alpha=0.3, seed=seed + task_idx
-            )[cite: 8]
+            )
         else:
             # Tabular prequential tasks naturally undergo concept drift
             has_drift = (task_idx > 0)
             train_x, train_y, test_x, test_y = stream.get_stream_task(task_id=task_idx, window_size=3000)
             bagged_data = stream.create_bagged_dataset(
                 train_x, train_y, num_bags=20, alpha=0.5, seed=seed + task_idx
-            )[cite: 8]
+            )
 
         eval_cache.append((test_x, test_y))
         loader = DataLoader(bagged_data, batch_size=batch_size, shuffle=True)
@@ -191,7 +191,7 @@ def run_active_experiment(
 
             if strategy == "medoid":
                 num_cells = 25 if dataset_name == "cmnist" else 10
-                al_agent = DriftGuidedActiveLearner(num_spatial_cells=num_cells, drift_threshold=0.03)[cite: 10, 11]
+                al_agent = DriftGuidedActiveLearner(num_spatial_cells=num_cells, drift_threshold=0.03)
                 queried_indices = al_agent.select_prototypes(
                     images=train_x,
                     bag_indices=bagged_data.bag_indices,
@@ -220,12 +220,12 @@ def run_active_experiment(
             active_loader = DataLoader(active_dataset, batch_size=min(32, budget), shuffle=True)
             print(f"Acquired {len(queried_indices)} ground-truth labeled prototypes.")
 
-        # 5. Objectives & Optimisation[cite: 3, 8]
-        optimizer = torch.optim.AdamW(model.backbone.parameters(), lr=lr, weight_decay=weight_decay)[cite: 8]
+        # 5. Objectives & Optimisation
+        optimizer = torch.optim.AdamW(model.backbone.parameters(), lr=lr, weight_decay=weight_decay)
         if loss_type == "prop":
-            criterion = BagProportionLoss()[cite: 3]
+            criterion = BagProportionLoss()
         elif loss_type == "ul":
-            criterion = SurrogateSetClassificationLoss(bagged_data.priors.to(device))[cite: 3]
+            criterion = SurrogateSetClassificationLoss(bagged_data.priors.to(device))
         else:
             raise ValueError(f"Unknown loss type: {loss_type}")
 
@@ -244,14 +244,14 @@ def run_active_experiment(
                 probs = torch.softmax(logits, dim=1)
 
                 if loss_type == "prop":
-                    surr_loss = criterion(probs, b_bag_idx, bagged_data.priors)[cite: 3]
+                    surr_loss = criterion(probs, b_bag_idx, bagged_data.priors)
                 else:
-                    surr_loss = criterion(probs, b_bag_idx)[cite: 3]
+                    surr_loss = criterion(probs, b_bag_idx)
 
-                kd_loss = model.compute_kd_loss(bx) if task_idx > 0 else torch.tensor(0.0, device=device)[cite: 8]
-                total_loss = surr_loss + lambda_kd * kd_loss[cite: 7]
+                kd_loss = model.compute_kd_loss(bx) if task_idx > 0 else torch.tensor(0.0, device=device)
+                total_loss = surr_loss + lambda_kd * kd_loss
 
-                # Prototype supervision loss[cite: 7]
+                # Prototype supervision loss
                 if active_loader is not None:
                     try:
                         ax_batch, ay_batch = next(active_iter)
@@ -263,7 +263,7 @@ def run_active_experiment(
                     ay_batch = ay_batch.to(device)
                     al_logits = model(ax_batch)
                     proto_loss = F.cross_entropy(al_logits, ay_batch)
-                    total_loss = total_loss + eta_al * proto_loss[cite: 7]
+                    total_loss = total_loss + eta_al * proto_loss
 
                 total_loss.backward()
                 optimizer.step()
@@ -273,10 +273,10 @@ def run_active_experiment(
             if epoch % 5 == 0 or epoch == epochs_per_task:
                 print(f"Epoch {epoch:02d}/{epochs_per_task:02d} | Loss: {mean_loss:.4f}")
 
-        # Update teacher snapshot[cite: 8]
+        # Update teacher snapshot
         model.freeze_teacher()
 
-        # 6. Retention evaluation[cite: 8]
+        # 6. Retention evaluation
         print(f"\nEvaluation Matrix after Phase {task_idx + 1}:")
         phase_accs = []
         for seen_idx, (t_x, t_y) in enumerate(eval_cache):
@@ -320,11 +320,11 @@ def run_active_experiment(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Active Learning for Drifting LLP")
     parser.add_argument("--dataset", type=str, default="cmnist", choices=["cmnist", "electricity", "covertype"])
-    parser.add_argument("--loss", type=str, default="prop", choices=["prop", "ul"], help="Surrogate loss")[cite: 3]
+    parser.add_argument("--loss", type=str, default="prop", choices=["prop", "ul"], help="Surrogate loss")
     parser.add_argument("--strategy", type=str, default="medoid", choices=["medoid", "uncertainty", "random", "none"])
     parser.add_argument("--budget", type=int, default=100, help="Label budget B at drift phases")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
-    parser.add_argument("--epochs", type=int, default=20, help="Epochs per phase")[cite: 8]
+    parser.add_argument("--epochs", type=int, default=20, help="Epochs per phase")
     parser.add_argument("--eta_al", type=float, default=1.0, help="Supervision weight on AL loss")
     parser.add_argument("--data_dir", type=str, default="./data", help="Data root directory")
     parser.add_argument("--output_dir", type=str, default="./results_active", help="Results folder")
