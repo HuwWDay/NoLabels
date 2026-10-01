@@ -1,0 +1,7 @@
+dataset,loss_type,strategy,budget,seed,evaluated_at_phase,target_task,accuracy
+electricity,prop,random,200,42,1,1,86.93333333333332
+electricity,prop,random,200,42,2,1,86.93333333333332
+electricity,prop,random,200,42,2,2,76.0
+electricity,prop,random,200,42,3,1,84.0
+electricity,prop,random,200,42,3,2,76.8
+electricity,prop,random,200,42,3,3,84.53333333333333

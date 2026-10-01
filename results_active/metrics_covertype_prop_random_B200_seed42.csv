@@ -1,0 +1,7 @@
+dataset,loss_type,strategy,budget,seed,evaluated_at_phase,target_task,accuracy
+covertype,prop,random,200,42,1,1,44.93333333333333
+covertype,prop,random,200,42,2,1,43.2
+covertype,prop,random,200,42,2,2,47.199999999999996
+covertype,prop,random,200,42,3,1,44.666666666666664
+covertype,prop,random,200,42,3,2,60.0
+covertype,prop,random,200,42,3,3,54.53333333333333

@@ -1,0 +1,7 @@
+dataset,loss_type,strategy,budget,seed,evaluated_at_phase,target_task,accuracy
+electricity,prop,uncertainty,50,42,1,1,86.53333333333333
+electricity,prop,uncertainty,50,42,2,1,85.06666666666666
+electricity,prop,uncertainty,50,42,2,2,78.8
+electricity,prop,uncertainty,50,42,3,1,82.39999999999999
+electricity,prop,uncertainty,50,42,3,2,79.86666666666666
+electricity,prop,uncertainty,50,42,3,3,85.86666666666667

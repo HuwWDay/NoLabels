@@ -1,0 +1,7 @@
+dataset,loss_type,strategy,budget,seed,evaluated_at_phase,target_task,accuracy
+electricity,prop,medoid,50,42,1,1,86.4
+electricity,prop,medoid,50,42,2,1,85.46666666666667
+electricity,prop,medoid,50,42,2,2,80.66666666666666
+electricity,prop,medoid,50,42,3,1,81.46666666666667
+electricity,prop,medoid,50,42,3,2,77.46666666666667
+electricity,prop,medoid,50,42,3,3,82.39999999999999
