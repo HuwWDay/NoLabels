@@ -2,7 +2,7 @@
 exp_virtual_drift.py: Benchmark pure virtual drift adaptation across Coloured MNIST,
 Electricity, and Covertype using Knowledge Distillation and Prior-Constrained Replay.
 """
-
+import os
 import copy
 import torch
 import torch.nn as nn

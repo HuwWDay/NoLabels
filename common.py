@@ -5,6 +5,8 @@ and evaluation routines for HPC benchmarking.
 
 import os
 import copy
+import shutil
+from pathlib import Path
 import colorsys
 import numpy as np
 import pandas as pd
@@ -162,11 +164,46 @@ def evaluate_model(model, X, y, batch_size=256):
 # Dataset Generators
 # -------------------------------------------------------------------------
 def load_base_mnist(max_samples=18000):
+    """
+    Robust MNIST loader with working mirror endpoints and OpenML fallback.
+    """
+    # 1. Prioritize reliable mirrors over yann.lecun.com
+    datasets.MNIST.mirrors = [
+        "https://ossci-datasets.s3.amazonaws.com/mnist/",
+        "https://storage.googleapis.com/cvdf-datasets/mnist/",
+        "http://yann.lecun.com/exdb/mnist/",
+    ]
+    
     transform = transforms.Compose([transforms.ToTensor()])
-    mnist = datasets.MNIST(root='./data', train=True, download=True, transform=transform)
-    X = mnist.data[:max_samples].float() / 255.0
-    y = mnist.targets[:max_samples]
-    return X, y
+    raw_dir = Path("./data/MNIST/raw")
+
+    try:
+        mnist = datasets.MNIST(root='./data', train=True, download=True, transform=transform)
+        X = mnist.data[:max_samples].float() / 255.0
+        y = mnist.targets[:max_samples]
+        return X, y
+    except Exception as err:
+        print(f"[Warning] Torchvision download failed: {err}. Purging corrupted cache and trying OpenML fallback...")
+        if raw_dir.exists():
+            shutil.rmtree(raw_dir, ignore_errors=True)
+
+    # 2. Direct fallback via OpenML
+    try:
+        from sklearn.datasets import fetch_openml
+        print("[Info] Fetching MNIST via OpenML...")
+        mnist_openml = fetch_openml('mnist_784', version=1, as_frame=False, parser='auto')
+        X_np = mnist_openml.data[:max_samples].astype(np.float32) / 255.0
+        y_np = mnist_openml.target[:max_samples].astype(np.int64)
+
+        X = torch.tensor(X_np, dtype=torch.float32).view(-1, 28, 28)
+        y = torch.tensor(y_np, dtype=torch.long)
+        return X, y
+    except Exception as fallback_err:
+        raise RuntimeError(
+            f"Failed to fetch MNIST through torchvision and OpenML: {fallback_err}\n"
+            "If your compute node lacks internet access, run the download command once on a login node:\n"
+            "  python -c \"import torchvision; torchvision.datasets.MNIST('./data', download=True)\""
+        )
 
 def get_virtual_coloured_mnist(max_samples=18000):
     """Coloured MNIST: Invariant posterior, varying hue per task."""
