@@ -1,7 +1,0 @@
-dataset,loss_type,strategy,budget,seed,evaluated_at_phase,target_task,accuracy
-cmnist,ul,uncertainty,200,42,1,1,92.35
-cmnist,ul,uncertainty,200,42,2,1,92.93
-cmnist,ul,uncertainty,200,42,2,2,93.72
-cmnist,ul,uncertainty,200,42,3,1,13.450000000000001
-cmnist,ul,uncertainty,200,42,3,2,6.7299999999999995
-cmnist,ul,uncertainty,200,42,3,3,88.82

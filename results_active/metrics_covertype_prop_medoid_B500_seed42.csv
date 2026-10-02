@@ -1,7 +1,0 @@
-dataset,loss_type,strategy,budget,seed,evaluated_at_phase,target_task,accuracy
-covertype,prop,medoid,500,42,1,1,44.93333333333333
-covertype,prop,medoid,500,42,2,1,50.66666666666667
-covertype,prop,medoid,500,42,2,2,47.199999999999996
-covertype,prop,medoid,500,42,3,1,40.93333333333333
-covertype,prop,medoid,500,42,3,2,60.0
-covertype,prop,medoid,500,42,3,3,52.93333333333333

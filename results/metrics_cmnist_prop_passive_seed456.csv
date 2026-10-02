@@ -1,7 +1,0 @@
-dataset,loss_type,strategy,budget,seed,evaluated_at_phase,target_task,accuracy
-cmnist,prop,passive_kd,0,456,1,1,83.6
-cmnist,prop,passive_kd,0,456,2,1,77.81
-cmnist,prop,passive_kd,0,456,2,2,82.77
-cmnist,prop,passive_kd,0,456,3,1,42.57
-cmnist,prop,passive_kd,0,456,3,2,51.470000000000006
-cmnist,prop,passive_kd,0,456,3,3,80.76
