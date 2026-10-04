@@ -107,7 +107,26 @@ def train_active_adaptation(model, prev_model, X, y, z, pi_matrix,
     
     act_idx = select_active_indices(strategy, model, X, z, pi_matrix, budget_count, seed=seed)
     has_active = len(act_idx) > 0
+    is_fully_supervised = (len(act_idx) == N)
 
+    # -------------------------------------------------------------
+    # Case 1: 100% Active Budget (Pure Supervised Mini-batches)
+    # -------------------------------------------------------------
+    if is_fully_supervised:
+        loader = DataLoader(TensorDataset(X[act_idx], y[act_idx]), batch_size=128, shuffle=True)
+        for epoch in range(epochs):
+            model.train()
+            for bx, by in loader:
+                bx, by = bx.to(DEVICE), by.to(DEVICE)
+                optimizer.zero_grad()
+                loss = F.cross_entropy(model(bx), by)
+                loss.backward()
+                optimizer.step()
+        return model
+
+    # -------------------------------------------------------------
+    # Case 2: Partial Budget or Passive (0 <= B < 1.0)
+    # -------------------------------------------------------------
     if has_active:
         X_act, y_act = X[act_idx].to(DEVICE), y[act_idx].to(DEVICE)
         unlab_mask = np.ones(N, dtype=bool)
