@@ -26,7 +26,7 @@ SEEDS = [42, 123, 456]
 LOSSES = ["prop", "ul"]
 KD_SWEEP = [0.01, 0.05]
 REPLAY_SWEEP = [0.0, 0.5]
-BUDGET_FRACTIONS = [0.0, 0.02, 0.05, 0.10, 0.20, 0.50]
+BUDGET_FRACTIONS = [0.0, 0.02, 0.04, 0.06, 0.08, 0.10, 0.20, 0.50, 1.0]
 STRATEGIES = ["random", "global_medoids", "rebagged_discrepancy_medoids"]
 
 # -------------------------------------------------------------------------
@@ -122,56 +122,56 @@ def get_total_covertype(num_classes_drift=2, flip_rate=0.10, seed=42, max_sample
 def train_total_drift_task(model, prev_model, replay_buffer, X, y, z, pi_matrix,
                            loss_type="prop", strategy="rebagged_discrepancy_medoids",
                            budget_fraction=0.0, epochs=10, lr=1e-3, tau=2.0,
-                           lambda_kd=0.05, gamma_replay=0.5, seed=42):
+                           lambda_kd=0.05, gamma_replay=0.5, eta_proto=1.0, seed=42):
+    """
+    Augmented weak supervision + active prototype + replay for Total Drift streams.
+    """
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     N = len(X)
     budget_count = int(np.round(budget_fraction * N))
 
     act_idx = select_active_indices(strategy, model, X, z, pi_matrix, budget_count, seed=seed)
-    has_active = len(act_idx) > 0
-    is_fully_supervised = (len(act_idx) == N)
-
-    if is_fully_supervised:
-        loader = DataLoader(TensorDataset(X[act_idx], y[act_idx]), batch_size=128, shuffle=True)
-        for _ in range(epochs):
-            model.train()
-            for bx, by in loader:
-                bx, by = bx.to(DEVICE), by.to(DEVICE)
-                optimizer.zero_grad()
-                F.cross_entropy(model(bx), by).backward()
-                optimizer.step()
-        replay_buffer.push(X, z, pi_matrix)
-        return model
-
-    if has_active:
-        X_act, y_act = X[act_idx].to(DEVICE), y[act_idx].to(DEVICE)
-        unlab_mask = np.ones(N, dtype=bool)
-        unlab_mask[act_idx] = False
-        X_unlab, z_unlab = X[unlab_mask], z[unlab_mask]
-    else:
-        X_unlab, z_unlab = X, z
+    active_mask = torch.zeros(N, dtype=torch.bool)
+    if len(act_idx) > 0:
+        active_mask[act_idx] = True
 
     q_matrix = build_q_matrix(pi_matrix).to(DEVICE) if loss_type == "ul" else None
+
+    # Sample historical replay bags
     rep_x, rep_z, rep_pi = replay_buffer.sample()
     has_replay = (rep_x is not None and gamma_replay > 0)
     if has_replay:
         rep_x, rep_z = rep_x.to(DEVICE), rep_z.to(DEVICE)
         rep_q = build_q_matrix(rep_pi).to(DEVICE) if loss_type == "ul" else None
 
-    loader = DataLoader(TensorDataset(X_unlab, z_unlab), batch_size=128, shuffle=True)
+    dataset = TensorDataset(X, y, z, active_mask)
+    loader = DataLoader(dataset, batch_size=128, shuffle=True)
 
-    for _ in range(epochs):
+    for epoch in range(epochs):
         model.train()
-        for bx, bz in loader:
-            bx, bz = bx.to(DEVICE), bz.to(DEVICE)
+        for bx, by, bz, b_is_act in loader:
+            bx = bx.to(DEVICE)
+            by = by.to(DEVICE)
+            bz = bz.to(DEVICE)
+            b_is_act = b_is_act.to(DEVICE)
+
             optimizer.zero_grad()
             logits = model(bx)
+            loss = torch.tensor(0.0, device=DEVICE)
 
-            if not has_active:
-                loss = loss_prop_matching(logits, bz, pi_matrix) if loss_type == "prop" else loss_ul_surrogate(logits, bz, q_matrix)
-            else:
-                loss = F.cross_entropy(model(X_act), y_act)
+            # 1. Weak supervision on unlabelled instances
+            unlab_mask = ~b_is_act
+            if unlab_mask.sum() > 0:
+                if loss_type == "prop":
+                    loss += loss_prop_matching(logits[unlab_mask], bz[unlab_mask], pi_matrix)
+                else:
+                    loss += loss_ul_surrogate(logits[unlab_mask], bz[unlab_mask], q_matrix)
 
+            # 2. Active prototype cross-entropy on labeled instances
+            if b_is_act.sum() > 0:
+                loss += eta_proto * F.cross_entropy(logits[b_is_act], by[b_is_act])
+
+            # 3. Knowledge distillation on all stream instances
             if prev_model is not None and lambda_kd > 0:
                 with torch.no_grad():
                     t_logits = prev_model(bx)
@@ -182,9 +182,13 @@ def train_total_drift_task(model, prev_model, replay_buffer, X, y, z, pi_matrix,
                 )
                 loss += lambda_kd * kd
 
+            # 4. Prior-constrained replay on historical bags
             if has_replay:
                 r_logits = model(rep_x)
-                r_loss = loss_prop_matching(r_logits, rep_z, rep_pi) if loss_type == "prop" else loss_ul_surrogate(r_logits, rep_z, rep_q)
+                if loss_type == "prop":
+                    r_loss = loss_prop_matching(r_logits, rep_z, rep_pi)
+                else:
+                    r_loss = loss_ul_surrogate(r_logits, rep_z, rep_q)
                 loss += gamma_replay * r_loss
 
             loss.backward()
@@ -192,7 +196,6 @@ def train_total_drift_task(model, prev_model, replay_buffer, X, y, z, pi_matrix,
 
     replay_buffer.push(X, z, pi_matrix)
     return model
-
 # -------------------------------------------------------------------------
 # 3. Main Total Drift Benchmark Runner
 # -------------------------------------------------------------------------
