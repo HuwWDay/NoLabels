@@ -27,12 +27,12 @@ BUDGET_FRACTIONS = [0.0, 0.01, 0.02, 0.05, 0.10, 0.20, 0.50, 1.0]
 STRATEGIES = ["random", "global_medoids", "rebagged_discrepancy_medoids"]
 
 # -------------------------------------------------------------------------
-# Dynamic Real Drift Injector (Pairwise Symmetrical Flips Preserving \bar{\delta} = 0)
+# Dynamic Real Drift Injector (Pairwise Symmetrical Flips Preserving delta_bar = 0)
 # -------------------------------------------------------------------------
 def apply_controlled_label_drift(y_prior, num_classes_to_drift=2, flip_rate=0.10, seed=42):
     """
     Symmetrically swaps labels between disjoint pairs of classes with probability `flip_rate`.
-    Guarantees global marginal balance \bar{\delta} = 0 (pure epistemic masking).
+    Guarantees global marginal balance delta_bar = 0 (pure epistemic masking).
     Returns:
         y_true: drifted label tensor
         total_flip_pct: actual percentage of instances in the dataset that changed label
@@ -106,6 +106,9 @@ def select_active_indices(strategy, model, X, z, pi_matrix, budget_count, num_ce
     N = len(X)
     budget_count = min(budget_count, N)
     X_np = X.cpu().numpy()
+    # At 100% budget, all instances are queried — bypass KMeans
+    if budget_count >= N:
+        return np.arange(N, dtype=int)
 
     if strategy == "random":
         np.random.seed(seed)

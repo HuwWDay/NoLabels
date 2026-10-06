@@ -17,6 +17,6 @@ mkdir -p logs
 # Set Python environment path to current working directory
 export PYTHONPATH="$PWD:$PYTHONPATH"
 
-#uv run exp_virtual_drift.py
+uv run exp_virtual_drift.py
 uv run exp_real_drift.py
 uv run exp_total_drift.py
