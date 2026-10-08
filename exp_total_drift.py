@@ -1,7 +1,13 @@
 """
 exp_total_drift.py: Total Concept Drift Benchmark combining continuous feature shift
 with controlled, partial label flips across Coloured MNIST, ELEC2, and Covertype.
-Evaluates Knowledge Distillation, Prior Replay, and Active Querying.
+Evaluates Knowledge Distillation, Prior Replay, and Active Querying across 6 Active Strategies:
+- random
+- global_medoids
+- bagged_medoids_naive
+- bagged_medoids_ranked
+- bagged_medoids_threshold
+- bagged_medoids_threshold_ranked
 """
 
 import os
@@ -27,7 +33,15 @@ LOSSES = ["prop", "ul"]
 KD_SWEEP = [0.01, 0.05]
 REPLAY_SWEEP = [0.0, 0.5]
 BUDGET_FRACTIONS = [0.0, 0.02, 0.04, 0.06, 0.08, 0.10, 0.20, 0.50, 1.0]
-STRATEGIES = ["random", "global_medoids", "rebagged_discrepancy_medoids"]
+
+STRATEGIES = [
+    "random",
+    "global_medoids",
+    "bagged_medoids_naive",
+    "bagged_medoids_ranked",
+    "bagged_medoids_threshold",
+    "bagged_medoids_threshold_ranked"
+]
 
 # -------------------------------------------------------------------------
 # 1. Total Drift Stream Generators (Feature Shifts + Controlled Label Flips)
@@ -52,7 +66,7 @@ def get_total_coloured_mnist(num_classes_drift=2, flip_rate=0.10, seed=42, max_s
         else:
             task_y_true = task_y_prior.clone()
 
-        # Virtual Hue Rotation
+        # Continuous virtual hue rotation
         rgb = colorsys.hsv_to_rgb(hue_angles[t], 0.8, 1.0)
         rgb_tensor = torch.tensor(rgb, dtype=torch.float32).view(3, 1, 1)
         c_x = (task_x.unsqueeze(1).repeat(1, 3, 1, 1) * rgb_tensor).view(len(task_x), -1)
@@ -104,7 +118,6 @@ def get_total_covertype(num_classes_drift=2, flip_rate=0.10, seed=42, max_sample
         t_y_prior = torch.tensor(y[t * split_size:(t + 1) * split_size], dtype=torch.long)
 
         if t == 2:
-            # Bound classes to valid range for Covertype (7 classes)
             k_drift = min(num_classes_drift, 6)
             t_y_true, total_drift_pct = apply_controlled_label_drift(
                 t_y_prior, num_classes_to_drift=k_drift, flip_rate=flip_rate, seed=seed
@@ -120,7 +133,7 @@ def get_total_covertype(num_classes_drift=2, flip_rate=0.10, seed=42, max_sample
 # 2. Adaptation Trainer Supporting Partial and Supervised Budgets
 # -------------------------------------------------------------------------
 def train_total_drift_task(model, prev_model, replay_buffer, X, y, z, pi_matrix,
-                           loss_type="prop", strategy="rebagged_discrepancy_medoids",
+                           loss_type="prop", strategy="bagged_medoids_naive",
                            budget_fraction=0.0, epochs=10, lr=1e-3, tau=2.0,
                            lambda_kd=0.05, gamma_replay=0.5, eta_proto=1.0, seed=42):
     """
@@ -196,6 +209,7 @@ def train_total_drift_task(model, prev_model, replay_buffer, X, y, z, pi_matrix,
 
     replay_buffer.push(X, z, pi_matrix)
     return model
+
 # -------------------------------------------------------------------------
 # 3. Main Total Drift Benchmark Runner
 # -------------------------------------------------------------------------
@@ -233,7 +247,8 @@ def main():
                     for g_rep in REPLAY_SWEEP:
                         for strat in STRATEGIES:
                             for frac in BUDGET_FRACTIONS:
-                                if frac == 0.0 and strat != "rebagged_discrepancy_medoids":
+                                # Passive baseline (B=0) only runs once for the baseline strategy
+                                if frac == 0.0 and strat != "bagged_medoids_naive":
                                     continue
 
                                 for seed in SEEDS:
@@ -291,7 +306,7 @@ def main():
                                         "Task3_Recovery": t3_acc,
                                         "Stream_Mean": stream_mean
                                     })
-                                    print(f"[{d_name}] {loss_type} | Flips:{total_flip_pct*100:4.1f}% | KD:{l_kd} Rep:{g_rep} | {strat:28s} | B:{frac*100:4.1f}% | S:{seed} -> T3:{t3_acc:.1f}% Mean:{stream_mean:.1f}%")
+                                    print(f"[{d_name}] {loss_type} | Flips:{total_flip_pct*100:4.1f}% | KD:{l_kd} Rep:{g_rep} | {strat:32s} | B:{frac*100:4.1f}% | S:{seed} -> T3:{t3_acc:.1f}% Mean:{stream_mean:.1f}%")
 
             # Checkpoint to CSV after each scenario
             df = pd.DataFrame(results)

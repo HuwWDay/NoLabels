@@ -24,24 +24,24 @@ from common import (
 SEEDS = [42, 123, 456]
 LOSSES = ["prop", "ul"]
 BUDGET_FRACTIONS = [0.0, 0.02, 0.04, 0.06, 0.08, 0.10, 0.20, 0.50, 1.0]
-STRATEGIES = ["random", "global_medoids", "rebagged_discrepancy_medoids"]
+
+STRATEGIES = [
+    "random",
+    "global_medoids",
+    "bagged_medoids_naive",
+    "bagged_medoids_ranked",
+    "bagged_medoids_threshold",
+    "bagged_medoids_threshold_ranked"
+]
 
 # -------------------------------------------------------------------------
 # Dynamic Real Drift Injector (Pairwise Symmetrical Flips Preserving delta_bar = 0)
 # -------------------------------------------------------------------------
 def apply_controlled_label_drift(y_prior, num_classes_to_drift=2, flip_rate=0.10, seed=42):
-    """
-    Symmetrically swaps labels between disjoint pairs of classes with probability `flip_rate`.
-    Guarantees global marginal balance delta_bar = 0 (pure epistemic masking).
-    Returns:
-        y_true: drifted label tensor
-        total_flip_pct: actual percentage of instances in the dataset that changed label
-    """
     rng = np.random.RandomState(seed)
     y_true = y_prior.clone()
     num_pairs = num_classes_to_drift // 2
     
-    # Select fixed pairs: (0, 1), (2, 3), (4, 5), (6, 7), (8, 9)
     pairs = [(2 * i, 2 * i + 1) for i in range(num_pairs)]
     
     total_flipped = 0
@@ -63,13 +63,11 @@ def apply_controlled_label_drift(y_prior, num_classes_to_drift=2, flip_rate=0.10
     return y_true, actual_flip_pct
 
 def get_stream_with_drift_config(is_coloured=False, num_classes_drift=2, flip_rate=0.10, seed=42):
-    """Builds a 3-task stream where Task 3 has the specified drift parameters."""
     import colorsys
     X, y = load_base_mnist(max_samples=18000)
     samples_per_task = len(X) // 3
     tasks = []
 
-    # If coloured, use fixed hue=0 across timepoints so features remain stationary (pure real drift)
     if is_coloured:
         rgb = colorsys.hsv_to_rgb(0.0, 0.8, 1.0)
         rgb_tensor = torch.tensor(rgb, dtype=torch.float32).view(3, 1, 1)
@@ -105,87 +103,125 @@ def select_active_indices(strategy, model, X, z, pi_matrix, budget_count, num_ce
         return np.array([], dtype=int)
     N = len(X)
     budget_count = min(budget_count, N)
-    X_np = X.cpu().numpy()
-    # At 100% budget, all instances are queried — bypass KMeans
+
     if budget_count >= N:
         return np.arange(N, dtype=int)
+
+    X_np = X.cpu().numpy()
 
     if strategy == "random":
         np.random.seed(seed)
         return np.random.choice(N, size=budget_count, replace=False)
 
     elif strategy == "global_medoids":
-        km = KMeans(n_clusters=budget_count, random_state=seed, n_init='auto').fit(X_np)
+        n_clusters = min(budget_count, len(np.unique(X_np, axis=0)))
+        km = KMeans(n_clusters=n_clusters, random_state=seed, n_init='auto').fit(X_np)
         selected = []
-        for c_idx in range(budget_count):
+        for c_idx in range(n_clusters):
             pts = np.where(km.labels_ == c_idx)[0]
             if len(pts) > 0:
                 dist = np.linalg.norm(X_np[pts] - km.cluster_centers_[c_idx], axis=1)
                 selected.append(pts[np.argmin(dist)])
-        return np.array(selected, dtype=int)
-
-    elif strategy == "rebagged_discrepancy_medoids":
-        km = KMeans(n_clusters=num_cells, random_state=seed, n_init='auto').fit(X_np)
-        labels, centroids = km.labels_, km.cluster_centers_
-
-        model.eval()
-        with torch.no_grad():
-            preds = F.softmax(model(X.to(DEVICE)), dim=-1).cpu().numpy()
-
-        S = pi_matrix.shape[0]
-        pi_np = pi_matrix.cpu().numpy()
-        delta_v = np.zeros(num_cells)
-        cell_pts = {}
-
-        for v in range(num_cells):
-            idx_v = np.where(labels == v)[0]
-            cell_pts[v] = idx_v
-            if len(idx_v) == 0:
-                continue
-            pi_hat_v = preds[idx_v].mean(axis=0)
-            z_v = z[idx_v].cpu().numpy()
-            w_vs = np.bincount(z_v, minlength=S).astype(float) / len(idx_v)
-            pi_bayes_v = w_vs @ pi_np
-            delta_v[v] = np.sum((pi_hat_v - pi_bayes_v) ** 2)
-
-        # Allocate budget proportional to discrepancy
-        p_cells = np.exp(delta_v / (np.std(delta_v) + 1e-6))
-        p_cells = p_cells / np.sum(p_cells)
-        cell_quotas = np.random.multinomial(budget_count, p_cells)
-
-        selected = []
-        for v in range(num_cells):
-            q, pts = cell_quotas[v], cell_pts[v]
-            if q <= 0 or len(pts) == 0:
-                continue
-            dists = np.linalg.norm(X_np[pts] - centroids[v], axis=1)
-            medoids = pts[np.argsort(dists)[:min(q, len(pts))]]
-            selected.extend(medoids.tolist())
-
         if len(selected) < budget_count:
             rem = budget_count - len(selected)
             fill = np.random.choice(list(set(range(N)) - set(selected)), size=rem, replace=False)
             selected.extend(fill.tolist())
-
         return np.array(selected[:budget_count], dtype=int)
 
+    # Voronoi Tessellation & Discrepancy Computation
+    km = KMeans(n_clusters=num_cells, random_state=seed, n_init='auto').fit(X_np)
+    labels, centroids = km.labels_, km.cluster_centers_
+
+    model.eval()
+    with torch.no_grad():
+        preds = F.softmax(model(X.to(DEVICE)), dim=-1).cpu().numpy()
+
+    S = pi_matrix.shape[0]
+    pi_np = pi_matrix.cpu().numpy()
+    delta_v = np.zeros(num_cells)
+    cell_pts = {}
+
+    for v in range(num_cells):
+        idx_v = np.where(labels == v)[0]
+        cell_pts[v] = idx_v
+        if len(idx_v) == 0:
+            continue
+        pi_hat_v = preds[idx_v].mean(axis=0)
+        z_v = z[idx_v].cpu().numpy()
+        w_vs = np.bincount(z_v, minlength=S).astype(float) / len(idx_v)
+        pi_bayes_v = w_vs @ pi_np
+        delta_v[v] = np.sum((pi_hat_v - pi_bayes_v) ** 2)
+
+    cell_quotas = np.zeros(num_cells, dtype=int)
+    np.random.seed(seed)
+
+    if strategy == "bagged_medoids_naive":
+        p_cells = np.exp(delta_v / (np.std(delta_v) + 1e-6))
+        p_cells = p_cells / np.sum(p_cells)
+        cell_quotas = np.random.multinomial(budget_count, p_cells)
+
+    elif strategy == "bagged_medoids_ranked":
+        num_top = max(1, int(np.ceil(num_cells * 0.20)))
+        ranked_cells = np.argsort(delta_v)[::-1][:num_top]
+        weights = delta_v[ranked_cells] / np.sum(delta_v[ranked_cells])
+        cell_quotas[ranked_cells] = np.random.multinomial(budget_count, weights)
+
+    elif strategy == "bagged_medoids_threshold":
+        baseline_floor = np.median(delta_v)
+        mad = np.median(np.abs(delta_v - baseline_floor)) + 1e-6
+        cutoff = baseline_floor + 1.0 * mad
+        survivors = np.where(delta_v > cutoff)[0]
+
+        if len(survivors) > 0:
+            p_surv = np.exp(delta_v[survivors] / (np.std(delta_v[survivors]) + 1e-6))
+            p_surv = p_surv / np.sum(p_surv)
+            cell_quotas[survivors] = np.random.multinomial(budget_count, p_surv)
+        else:
+            cell_quotas = np.random.multinomial(budget_count, np.ones(num_cells) / num_cells)
+
+    elif strategy == "bagged_medoids_threshold_ranked":
+        baseline_floor = np.median(delta_v)
+        mad = np.median(np.abs(delta_v - baseline_floor)) + 1e-6
+        cutoff = baseline_floor + 1.0 * mad
+        excess_signal = np.maximum(0.0, delta_v - cutoff)
+        survivors = np.where(excess_signal > 0)[0]
+
+        if len(survivors) > 0:
+            sorted_surv = survivors[np.argsort(excess_signal[survivors])[::-1]]
+            weights = excess_signal[sorted_surv] / np.sum(excess_signal[sorted_surv])
+            cell_quotas[sorted_surv] = np.random.multinomial(budget_count, weights)
+        else:
+            top_2 = np.argsort(delta_v)[::-1][:2]
+            cell_quotas[top_2] = np.random.multinomial(budget_count, np.ones(len(top_2)) / len(top_2))
+
+    selected = []
+    for v in range(num_cells):
+        q = cell_quotas[v]
+        pts = cell_pts.get(v, np.array([], dtype=int))
+        if q <= 0 or len(pts) == 0:
+            continue
+        dists = np.linalg.norm(X_np[pts] - centroids[v], axis=1)
+        medoids = pts[np.argsort(dists)[:min(q, len(pts))]]
+        selected.extend(medoids.tolist())
+
+    if len(selected) < budget_count:
+        rem = budget_count - len(selected)
+        pool = list(set(range(N)) - set(selected))
+        fill = np.random.choice(pool, size=rem, replace=False)
+        selected.extend(fill.tolist())
+
+    return np.array(selected[:budget_count], dtype=int)
+
 # -------------------------------------------------------------------------
-# Training Function (Supports B=0, 0 < B < 1, and B=1.0)
+# Training Function
 # -------------------------------------------------------------------------
 def train_active_adaptation(model, prev_model, X, y, z, pi_matrix, 
                             loss_type="prop", strategy="random", budget_fraction=0.0, 
                             epochs=12, lr=1e-3, tau=2.0, lambda_kd=0.05, eta_proto=1.0, seed=42):
-    """
-    Augmented weak supervision + active prototype objective:
-    - Unlabelled instances (is_active == False) contribute weak proportion loss (L_surr).
-    - Labeled instances (is_active == True) contribute prototype cross-entropy (L_proto).
-    - All instances contribute temporal knowledge distillation (L_KD).
-    """
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     N = len(X)
     budget_count = int(np.round(budget_fraction * N))
     
-    # 1. Query active prototype set
     act_idx = select_active_indices(strategy, model, X, z, pi_matrix, budget_count, seed=seed)
     
     active_mask = torch.zeros(N, dtype=torch.bool)
@@ -194,7 +230,6 @@ def train_active_adaptation(model, prev_model, X, y, z, pi_matrix,
 
     q_matrix = build_q_matrix(pi_matrix).to(DEVICE) if loss_type == "ul" else None
 
-    # Mini-batch loader over all instances, carrying features, true labels, bag IDs, and active flags
     dataset = TensorDataset(X, y, z, active_mask)
     loader = DataLoader(dataset, batch_size=128, shuffle=True)
 
@@ -210,9 +245,6 @@ def train_active_adaptation(model, prev_model, X, y, z, pi_matrix,
             logits = model(bx)
             loss = torch.tensor(0.0, device=DEVICE)
 
-            # -------------------------------------------------------------
-            # A. Base Weak Supervision Term (Unlabelled Instances)
-            # -------------------------------------------------------------
             unlab_mask = ~b_is_act
             if unlab_mask.sum() > 0:
                 if loss_type == "prop":
@@ -221,16 +253,10 @@ def train_active_adaptation(model, prev_model, X, y, z, pi_matrix,
                     loss_weak = loss_ul_surrogate(logits[unlab_mask], bz[unlab_mask], q_matrix)
                 loss += loss_weak
 
-            # -------------------------------------------------------------
-            # B. Active Prototype Supervision Term (Labeled Instances)
-            # -------------------------------------------------------------
             if b_is_act.sum() > 0:
                 loss_proto = F.cross_entropy(logits[b_is_act], by[b_is_act])
                 loss += eta_proto * loss_proto
 
-            # -------------------------------------------------------------
-            # C. Temporal Knowledge Distillation Term (All Stream Instances)
-            # -------------------------------------------------------------
             if prev_model is not None and lambda_kd > 0:
                 with torch.no_grad():
                     t_logits = prev_model(bx)
@@ -245,6 +271,7 @@ def train_active_adaptation(model, prev_model, X, y, z, pi_matrix,
             optimizer.step()
 
     return model
+
 # -------------------------------------------------------------------------
 # Main Grid Execution
 # -------------------------------------------------------------------------
@@ -253,10 +280,9 @@ def main():
     os.makedirs("./results", exist_ok=True)
     datasets = ["Standard_MNIST_Real", "Coloured_MNIST_Real"]
 
-    # Define the two experiment suites:
     drift_experiments = []
     
-    # 1. Regime A: Intensity Sweep on 2 classes
+    # Regime A: Intensity Sweep on 2 classes
     for p in [0.10, 0.20, 0.30, 0.40, 0.50]:
         drift_experiments.append({
             "regime": "Intensity_Sweep_2_Classes",
@@ -264,11 +290,8 @@ def main():
             "rate": p
         })
 
-    # 2. Regime B: Spread Sweep with 10% flip across 2, 4, 6, 8, 10 classes
-    for k in [2, 4, 6, 8, 10]:
-        # Avoid duplicate (k=2, p=0.10 already run in Regime A)
-        if k == 2:
-            continue
+    # Regime B: Spread Sweep with 10% flip across 4, 6, 8, 10 classes
+    for k in [4, 6, 8, 10]:
         drift_experiments.append({
             "regime": "Spread_Sweep_10pct_Rate",
             "classes": k,
@@ -290,7 +313,8 @@ def main():
             for loss_type in LOSSES:
                 for strat in STRATEGIES:
                     for frac in BUDGET_FRACTIONS:
-                        if frac == 0.0 and strat != "rebagged_discrepancy_medoids":
+                        # At B=0 (passive), only run once for the default strategy
+                        if frac == 0.0 and strat != "bagged_medoids_naive":
                             continue
 
                         for seed in SEEDS:
@@ -333,9 +357,8 @@ def main():
                                 "Seed": seed,
                                 "Task3_Recovery_Acc": acc3
                             })
-                            print(f"[{d_name}] {loss_type} | Flips: {total_flip_pct*100:4.1f}% | {strat:28s} | B: {frac*100:5.1f}% | S: {seed} -> Acc: {acc3:.2f}%")
+                            print(f"[{d_name}] {loss_type} | Flips: {total_flip_pct*100:4.1f}% | {strat:32s} | B: {frac*100:5.1f}% | S: {seed} -> Acc: {acc3:.2f}%")
 
-        # Checkpoint to CSV after each drift regime completes
         df = pd.DataFrame(results)
         df.to_csv("./results/exp_real_drift_varying_results.csv", index=False)
 
