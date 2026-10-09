@@ -6,7 +6,7 @@
 #SBATCH --gpus=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --time=10:00:00
+#SBATCH --time=20:00:00
 #SBATCH --array=0-9
 #SBATCH --mail-user=huw.day@bristol.ac.uk
 #SBATCH --mail-type=END,FAIL
@@ -18,5 +18,5 @@ mkdir -p logs
 export PYTHONPATH="$PWD:$PYTHONPATH"
 
 #uv run exp_virtual_drift.py
-uv run exp_real_drift.py
+#uv run exp_real_drift.py
 uv run exp_total_drift.py
