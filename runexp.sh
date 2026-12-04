@@ -7,16 +7,13 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 #SBATCH --time=20:00:00
-#SBATCH --array=0-9
-#SBATCH --mail-user=huw.day@bristol.ac.uk
-#SBATCH --mail-type=END,FAIL
+#SBATCH --array=0-2
 
-# Create output log directory if it doesn't exist
-mkdir -p logs
-
-# Set Python environment path to current working directory
+mkdir -p logs results
 export PYTHONPATH="$PWD:$PYTHONPATH"
 
-#uv run exp_virtual_drift.py
-#uv run exp_real_drift.py
-uv run exp_total_drift.py
+case $SLURM_ARRAY_TASK_ID in
+    0) uv run --offline exp_virtual_drift.py ;;
+    1) uv run --offline exp_real_drift.py ;;
+    2) uv run --offline exp_total_drift.py ;;
+esac

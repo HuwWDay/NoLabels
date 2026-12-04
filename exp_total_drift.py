@@ -1,32 +1,33 @@
 """
-exp_total_drift.py: Total Concept Drift Benchmark combining continuous feature shift
-with controlled, partial label flips across Coloured MNIST, ELEC2, and Covertype.
-Evaluates Knowledge Distillation, Prior Replay, and Active Querying across 6 Active Strategies:
-- random
-- global_medoids
-- bagged_medoids_naive
-- bagged_medoids_ranked
-- bagged_medoids_threshold
-- bagged_medoids_threshold_ranked
+exp_total_drift.py: Total Concept Drift Benchmark combining continuous covariate
+shift with spatially coherent real drift across Coloured MNIST, ELEC2, and Covertype.
+Evaluates Knowledge Distillation (on unlabeled instances), Task-Grouped Prior Replay,
+and Discrepancy-Guided Active Medoids on held-out test splits.
 """
 
 import os
 import copy
-import colorsys
 import numpy as np
 import pandas as pd
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, TensorDataset
-from sklearn.preprocessing import StandardScaler
-from sklearn.datasets import fetch_covtype, fetch_openml
 from common import (
-    DEVICE, MLPClassifier, generate_dirichlet_bags, 
-    loss_prop_matching, build_q_matrix, loss_ul_surrogate,
-    PriorReplayBuffer, evaluate_model, load_base_mnist
+    DEVICE,
+    MLPClassifier,
+    generate_dirichlet_bags,
+    adjust_bag_priors_for_active,
+    iter_whole_bag_batches,
+    loss_prop_matching,
+    build_q_matrix,
+    loss_ul_surrogate,
+    PriorReplayBuffer,
+    select_active_indices,
+    evaluate_model,
+    get_mnist_stream,
+    get_tabular_elec2,
+    get_tabular_covertype,
 )
-from exp_real_drift import select_active_indices, apply_controlled_label_drift
 
 SEEDS = [42, 123, 456]
 LOSSES = ["prop", "ul"]
@@ -40,197 +41,172 @@ STRATEGIES = [
     "bagged_medoids_naive",
     "bagged_medoids_ranked",
     "bagged_medoids_threshold",
-    "bagged_medoids_threshold_ranked"
+    "bagged_medoids_threshold_ranked",
 ]
 
-# -------------------------------------------------------------------------
-# 1. Total Drift Stream Generators (Feature Shifts + Controlled Label Flips)
-# -------------------------------------------------------------------------
-def get_total_coloured_mnist(num_classes_drift=2, flip_rate=0.10, seed=42, max_samples=18000):
-    """Virtual hue shift across Tasks 1, 2, 3 paired with controlled label flips at Task 3."""
-    X, y = load_base_mnist(max_samples)
-    samples_per_task = len(X) // 3
-    hue_angles = [0.0, 20.0 / 360.0, 40.0 / 360.0]
-    tasks = []
 
-    total_drift_pct = 0.0
-    for t in range(3):
-        start, end = t * samples_per_task, (t + 1) * samples_per_task
-        task_x, task_y_prior = X[start:end], y[start:end].clone()
-
-        if t == 2:
-            task_y_true, total_drift_pct = apply_controlled_label_drift(
-                task_y_prior, num_classes_to_drift=num_classes_drift, 
-                flip_rate=flip_rate, seed=seed
-            )
-        else:
-            task_y_true = task_y_prior.clone()
-
-        # Continuous virtual hue rotation
-        rgb = colorsys.hsv_to_rgb(hue_angles[t], 0.8, 1.0)
-        rgb_tensor = torch.tensor(rgb, dtype=torch.float32).view(3, 1, 1)
-        c_x = (task_x.unsqueeze(1).repeat(1, 3, 1, 1) * rgb_tensor).view(len(task_x), -1)
-        tasks.append((c_x, task_y_true, task_y_prior))
-
-    return tasks, 3 * 28 * 28, 10, total_drift_pct
-
-def get_total_elec2(flip_rate=0.10, seed=42):
-    """Temporal stream windowing paired with controlled binary label flips at Task 3."""
-    elec = fetch_openml(name='electricity', version=1, as_frame=True)
-    df = elec.frame.dropna()
-    feature_cols = [c for c in df.columns if c not in ['class', 'date']]
-    X = pd.get_dummies(df[feature_cols]).values.astype(np.float32)
-    y = (df['class'].astype(str) == 'UP').values.astype(np.int64)
-
-    X = StandardScaler().fit_transform(X)
-    split_size = len(X) // 3
-    tasks = []
-
-    total_drift_pct = 0.0
-    for t in range(3):
-        t_x = torch.tensor(X[t * split_size:(t + 1) * split_size], dtype=torch.float32)
-        t_y_prior = torch.tensor(y[t * split_size:(t + 1) * split_size], dtype=torch.long)
-
-        if t == 2:
-            t_y_true, total_drift_pct = apply_controlled_label_drift(
-                t_y_prior, num_classes_to_drift=2, flip_rate=flip_rate, seed=seed
-            )
-        else:
-            t_y_true = t_y_prior.clone()
-
-        tasks.append((t_x, t_y_true, t_y_prior))
-
-    return tasks, X.shape[1], 2, total_drift_pct
-
-def get_total_covertype(num_classes_drift=2, flip_rate=0.10, seed=42, max_samples=18000):
-    """Sequential feature windowing paired with pairwise label flips across forest types at Task 3."""
-    cov = fetch_covtype()
-    X = cov.data[:max_samples].astype(np.float32)
-    y = (cov.target[:max_samples] - 1).astype(np.int64)
-    X = StandardScaler().fit_transform(X)
-
-    split_size = len(X) // 3
-    tasks = []
-
-    total_drift_pct = 0.0
-    for t in range(3):
-        t_x = torch.tensor(X[t * split_size:(t + 1) * split_size], dtype=torch.float32)
-        t_y_prior = torch.tensor(y[t * split_size:(t + 1) * split_size], dtype=torch.long)
-
-        if t == 2:
-            k_drift = min(num_classes_drift, 6)
-            t_y_true, total_drift_pct = apply_controlled_label_drift(
-                t_y_prior, num_classes_to_drift=k_drift, flip_rate=flip_rate, seed=seed
-            )
-        else:
-            t_y_true = t_y_prior.clone()
-
-        tasks.append((t_x, t_y_true, t_y_prior))
-
-    return tasks, X.shape[1], 7, total_drift_pct
-
-# -------------------------------------------------------------------------
-# 2. Adaptation Trainer Supporting Partial and Supervised Budgets
-# -------------------------------------------------------------------------
-def train_total_drift_task(model, prev_model, replay_buffer, X, y, z, pi_matrix,
-                           loss_type="prop", strategy="bagged_medoids_naive",
-                           budget_fraction=0.0, epochs=10, lr=1e-3, tau=2.0,
-                           lambda_kd=0.05, gamma_replay=0.5, eta_proto=1.0, seed=42):
+def train_total_drift_task(
+    model,
+    prev_model,
+    replay_buffer,
+    X,
+    y,
+    z,
+    pi_matrix,
+    task_id,
+    loss_type="prop",
+    strategy="bagged_medoids_naive",
+    budget_fraction=0.0,
+    num_cells=25,
+    epochs=40,
+    lr=1e-3,
+    tau=2.0,
+    lambda_kd=0.05,
+    gamma_replay=0.5,
+    eta_proto=1.0,
+    seed=42,
+):
     """
-    Augmented weak supervision + active prototype + replay for Total Drift streams.
+    Unified continual adaptation under total drift:
+    - Weak supervision on intact remaining bags with adjusted priors
+    - Active prototype cross-entropy on queried medoids
+    - Temporal KD restricted to unlabeled instances (does not fight active corrections)
+    - Task-grouped prior-constrained replay on historical bags
     """
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    rng = np.random.default_rng(seed + 97 * task_id)
+
     N = len(X)
     budget_count = int(np.round(budget_fraction * N))
+    act_idx = select_active_indices(
+        strategy, model, X, z, pi_matrix, budget_count, num_cells=num_cells, seed=seed
+    )
 
-    act_idx = select_active_indices(strategy, model, X, z, pi_matrix, budget_count, seed=seed)
     active_mask = torch.zeros(N, dtype=torch.bool)
     if len(act_idx) > 0:
         active_mask[act_idx] = True
 
-    q_matrix = build_q_matrix(pi_matrix).to(DEVICE) if loss_type == "ul" else None
+    num_bags = pi_matrix.shape[0]
+    bags_per_batch = max(2, num_bags // 5)
+    has_replay = (not replay_buffer.is_empty()) and (gamma_replay > 0)
 
-    # Sample historical replay bags
-    rep_x, rep_z, rep_pi = replay_buffer.sample()
-    has_replay = (rep_x is not None and gamma_replay > 0)
-    if has_replay:
-        rep_x, rep_z = rep_x.to(DEVICE), rep_z.to(DEVICE)
-        rep_q = build_q_matrix(rep_pi).to(DEVICE) if loss_type == "ul" else None
+    def _compute_replay_loss():
+        grouped = replay_buffer.sample_grouped(max_bags_per_task_step=bags_per_batch)
+        r_sum = torch.tensor(0.0, device=DEVICE)
+        for rx, rz, rpi, rw in grouped:
+            rx, rz = rx.to(DEVICE), rz.to(DEVICE)
+            r_logits = model(rx)
+            if loss_type == "prop":
+                r_sum = r_sum + loss_prop_matching(r_logits, rz, rpi)
+            else:
+                rq = build_q_matrix(rpi, rw).to(DEVICE)
+                r_sum = r_sum + loss_ul_surrogate(r_logits, rz, rq)
+        return r_sum / max(len(grouped), 1)
 
-    dataset = TensorDataset(X, y, z, active_mask)
-    loader = DataLoader(dataset, batch_size=128, shuffle=True)
+    # Fully supervised budget (B = 100%)
+    if active_mask.all():
+        loader = DataLoader(
+            TensorDataset(X, y), batch_size=128, shuffle=True, drop_last=(N % 128 == 1)
+        )
+        for _ in range(15):
+            model.train()
+            for bx, by in loader:
+                bx, by = bx.to(DEVICE), by.to(DEVICE)
+                optimizer.zero_grad()
+                loss = F.cross_entropy(model(bx), by)
+                if has_replay:
+                    loss = loss + gamma_replay * _compute_replay_loss()
+                loss.backward()
+                optimizer.step()
+        replay_buffer.push(X, z, pi_matrix, task_id=task_id)
+        return model
 
-    for epoch in range(epochs):
+    # Adjust unlabeled bag priors for removed active points
+    pi_unlab, unlab_weights = adjust_bag_priors_for_active(z, y, active_mask, pi_matrix)
+    q_unlab = build_q_matrix(pi_unlab, unlab_weights).to(DEVICE) if loss_type == "ul" else None
+
+    act_x = X[active_mask]
+    act_y = y[active_mask]
+    has_active = len(act_x) > 0
+
+    for _ in range(epochs):
         model.train()
-        for bx, by, bz, b_is_act in loader:
-            bx = bx.to(DEVICE)
-            by = by.to(DEVICE)
-            bz = bz.to(DEVICE)
-            b_is_act = b_is_act.to(DEVICE)
+        for batch_mask in iter_whole_bag_batches(z, active_mask, bags_per_batch, rng):
+            bx_unlab = X[batch_mask].to(DEVICE)
+            bz_unlab = z[batch_mask].to(DEVICE)
 
             optimizer.zero_grad()
-            logits = model(bx)
-            loss = torch.tensor(0.0, device=DEVICE)
 
-            # 1. Weak supervision on unlabelled instances
-            unlab_mask = ~b_is_act
-            if unlab_mask.sum() > 0:
-                if loss_type == "prop":
-                    loss += loss_prop_matching(logits[unlab_mask], bz[unlab_mask], pi_matrix)
+            if has_active:
+                if len(act_x) > 128:
+                    sub = rng.choice(len(act_x), size=128, replace=False)
+                    bx_act = act_x[sub].to(DEVICE)
+                    by_act = act_y[sub].to(DEVICE)
                 else:
-                    loss += loss_ul_surrogate(logits[unlab_mask], bz[unlab_mask], q_matrix)
+                    bx_act = act_x.to(DEVICE)
+                    by_act = act_y.to(DEVICE)
 
-            # 2. Active prototype cross-entropy on labeled instances
-            if b_is_act.sum() > 0:
-                loss += eta_proto * F.cross_entropy(logits[b_is_act], by[b_is_act])
+                logits_all = model(torch.cat([bx_unlab, bx_act], dim=0))
+                n_u = len(bx_unlab)
+                logits_unlab = logits_all[:n_u]
+                logits_act = logits_all[n_u:]
+            else:
+                logits_unlab = model(bx_unlab)
+                logits_act = None
 
-            # 3. Knowledge distillation on all stream instances
+            # 1. Weak supervision on remaining unlabeled bags
+            if loss_type == "prop":
+                loss = loss_prop_matching(logits_unlab, bz_unlab, pi_unlab)
+            else:
+                loss = loss_ul_surrogate(logits_unlab, bz_unlab, q_unlab)
+
+            # 2. Supervised active prototype loss
+            if logits_act is not None:
+                loss = loss + eta_proto * F.cross_entropy(logits_act, by_act)
+
+            # 3. Temporal KD on unlabeled stream instances only
             if prev_model is not None and lambda_kd > 0:
                 with torch.no_grad():
-                    t_logits = prev_model(bx)
-                kd = (tau**2) * F.kl_div(
-                    F.log_softmax(logits / tau, dim=-1),
+                    t_logits = prev_model(bx_unlab)
+                kd = (tau ** 2) * F.kl_div(
+                    F.log_softmax(logits_unlab / tau, dim=-1),
                     F.softmax(t_logits / tau, dim=-1),
-                    reduction='batchmean'
+                    reduction="batchmean",
                 )
-                loss += lambda_kd * kd
+                loss = loss + lambda_kd * kd
 
-            # 4. Prior-constrained replay on historical bags
+            # 4. Task-grouped historical bag replay
             if has_replay:
-                r_logits = model(rep_x)
-                if loss_type == "prop":
-                    r_loss = loss_prop_matching(r_logits, rep_z, rep_pi)
-                else:
-                    r_loss = loss_ul_surrogate(r_logits, rep_z, rep_q)
-                loss += gamma_replay * r_loss
+                loss = loss + gamma_replay * _compute_replay_loss()
 
             loss.backward()
             optimizer.step()
 
-    replay_buffer.push(X, z, pi_matrix)
+    replay_buffer.push(X, z, pi_matrix, task_id=task_id)
     return model
 
-# -------------------------------------------------------------------------
-# 3. Main Total Drift Benchmark Runner
-# -------------------------------------------------------------------------
+
 def main():
     results = []
     os.makedirs("./results", exist_ok=True)
 
-    # Drift configurations matching the real drift regimes
     drift_scenarios = [
-        # Regime A: Intensity Sweep on 2 classes
-        {"regime": "Intensity_2_Classes", "classes": 2, "rate": 0.10},
-        {"regime": "Intensity_2_Classes", "classes": 2, "rate": 0.30},
+        {"regime": "Intensity_2_Classes", "classes": 2, "rate": 0.20},
         {"regime": "Intensity_2_Classes", "classes": 2, "rate": 0.50},
-        # Regime B: Spread Sweep with 10% flip across 4 and 6 classes
-        {"regime": "Spread_10pct_Rate",  "classes": 4, "rate": 0.10},
-        {"regime": "Spread_10pct_Rate",  "classes": 6, "rate": 0.10},
+        {"regime": "Intensity_2_Classes", "classes": 2, "rate": 1.00},
+        {"regime": "Spread_20pct_Rate", "classes": 4, "rate": 0.20},
+        {"regime": "Spread_20pct_Rate", "classes": 6, "rate": 0.20},
     ]
 
-    for d_name in ["Coloured_MNIST_Total", "Electricity_Total", "Covertype_Total"]:
+    dataset_specs = [
+        ("Coloured_MNIST_Total", 25, 25),
+        ("Electricity_Total", 10, 15),
+        ("Covertype_Total", 10, 15),
+    ]
+
+    for d_name, num_bags, num_cells in dataset_specs:
         print(f"\n=======================================================")
-        print(f"       RUNNING TOTAL DRIFT BENCHMARK: {d_name}")
+        print(f" RUNNING TOTAL DRIFT BENCHMARK: {d_name} (K={num_bags})")
         print(f"=======================================================")
 
         for drift_cfg in drift_scenarios:
@@ -238,7 +214,6 @@ def main():
             k_cls = drift_cfg["classes"]
             p_flip = drift_cfg["rate"]
 
-            # Binary ELEC2 only supports 2 classes
             if d_name == "Electricity_Total" and k_cls > 2:
                 continue
 
@@ -247,7 +222,6 @@ def main():
                     for g_rep in REPLAY_SWEEP:
                         for strat in STRATEGIES:
                             for frac in BUDGET_FRACTIONS:
-                                # Passive baseline (B=0) only runs once for the baseline strategy
                                 if frac == 0.0 and strat != "bagged_medoids_naive":
                                     continue
 
@@ -255,38 +229,62 @@ def main():
                                     torch.manual_seed(seed)
 
                                     if d_name == "Coloured_MNIST_Total":
-                                        tasks, in_dim, num_classes, total_flip_pct = get_total_coloured_mnist(
-                                            num_classes_drift=k_cls, flip_rate=p_flip, seed=seed
+                                        train_tasks, test_tasks, in_dim, num_classes, total_flip_pct = get_mnist_stream(
+                                            is_coloured=True,
+                                            virtual_hue_shift=True,
+                                            num_classes_drift=k_cls,
+                                            flip_rate=p_flip,
+                                            seed=seed,
                                         )
                                     elif d_name == "Electricity_Total":
-                                        tasks, in_dim, num_classes, total_flip_pct = get_total_elec2(
+                                        train_tasks, test_tasks, in_dim, num_classes, total_flip_pct = get_tabular_elec2(
                                             flip_rate=p_flip, seed=seed
                                         )
                                     else:
-                                        tasks, in_dim, num_classes, total_flip_pct = get_total_covertype(
+                                        train_tasks, test_tasks, in_dim, num_classes, total_flip_pct = get_tabular_covertype(
                                             num_classes_drift=k_cls, flip_rate=p_flip, seed=seed
                                         )
 
                                     model = MLPClassifier(in_dim, num_classes).to(DEVICE)
                                     prev_model = None
-                                    replay_buf = PriorReplayBuffer(max_bags_per_task=5)
+                                    replay_buf = PriorReplayBuffer(max_bags_per_task=5, seed=seed)
 
-                                    for t_idx, (tx, ty, tprior) in enumerate(tasks):
+                                    for t_idx, (tx, ty) in enumerate(train_tasks):
                                         X_cat, y_cat, z_cat, pi = generate_dirichlet_bags(
-                                            tx, ty, tprior, num_classes=num_classes, seed=seed
+                                            tx,
+                                            ty,
+                                            num_bags=num_bags,
+                                            bag_size=100,
+                                            num_classes=num_classes,
+                                            seed=seed + 1000 * t_idx,
                                         )
                                         b_frac = frac if t_idx == 2 else 0.0
                                         model = train_total_drift_task(
-                                            model, prev_model, replay_buf, X_cat, y_cat, z_cat, pi,
-                                            loss_type=loss_type, strategy=strat, budget_fraction=b_frac,
-                                            lambda_kd=l_kd, gamma_replay=g_rep, seed=seed
+                                            model,
+                                            prev_model,
+                                            replay_buf,
+                                            X_cat,
+                                            y_cat,
+                                            z_cat,
+                                            pi,
+                                            task_id=t_idx,
+                                            loss_type=loss_type,
+                                            strategy=strat,
+                                            budget_fraction=b_frac,
+                                            num_cells=num_cells,
+                                            lambda_kd=l_kd,
+                                            gamma_replay=g_rep,
+                                            seed=seed,
                                         )
                                         prev_model = copy.deepcopy(model)
                                         prev_model.eval()
 
-                                    t1_acc = evaluate_model(model, tasks[0][0], tasks[0][1])
-                                    t2_acc = evaluate_model(model, tasks[1][0], tasks[1][1])
-                                    t3_acc = evaluate_model(model, tasks[2][0], tasks[2][1])
+                                    t1_acc = evaluate_model(model, test_tasks[0][0], test_tasks[0][1])
+                                    t2_acc = evaluate_model(model, test_tasks[1][0], test_tasks[1][1])
+                                    t3_acc = evaluate_model(model, test_tasks[2][0], test_tasks[2][1])
+                                    t3_drift_acc = evaluate_model(
+                                        model, test_tasks[2][0], test_tasks[2][1], mask=test_tasks[2][2]
+                                    )
                                     stream_mean = (t1_acc + t2_acc + t3_acc) / 3.0
 
                                     results.append({
@@ -304,15 +302,19 @@ def main():
                                         "Task1_Retention": t1_acc,
                                         "Task2_Retention": t2_acc,
                                         "Task3_Recovery": t3_acc,
-                                        "Stream_Mean": stream_mean
+                                        "Task3_Drifted_Region_Acc": t3_drift_acc,
+                                        "Stream_Mean": stream_mean,
                                     })
-                                    print(f"[{d_name}] {loss_type} | Flips:{total_flip_pct*100:4.1f}% | KD:{l_kd} Rep:{g_rep} | {strat:32s} | B:{frac*100:4.1f}% | S:{seed} -> T3:{t3_acc:.1f}% Mean:{stream_mean:.1f}%")
+                                    print(
+                                        f"[{d_name}] {loss_type:4s} | Flips:{total_flip_pct * 100:4.1f}% | "
+                                        f"KD:{l_kd} Rep:{g_rep} | {strat:31s} | B:{frac * 100:4.1f}% | "
+                                        f"S:{seed} -> T3:{t3_acc:5.1f}% DriftReg:{t3_drift_acc:5.1f}% Mean:{stream_mean:5.1f}%"
+                                    )
 
-            # Checkpoint to CSV after each scenario
-            df = pd.DataFrame(results)
-            df.to_csv("./results/exp_total_drift_varying_results.csv", index=False)
+            pd.DataFrame(results).to_csv("./results/exp_total_drift_varying_results.csv", index=False)
 
-    print("\nTotal drift benchmarks complete. Final results saved to ./results/exp_total_drift_varying_results.csv")
+    print("\nTotal drift results saved to ./results/exp_total_drift_varying_results.csv")
+
 
 if __name__ == "__main__":
     main()
