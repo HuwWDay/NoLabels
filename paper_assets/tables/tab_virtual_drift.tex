@@ -1,0 +1,32 @@
+\begin{table*}[t]
+\centering
+\caption{Pure virtual drift benchmark (mean $\pm$ std over 3 seeds). For LLP methods, we report the unregularised baseline ($\lambda_{\text{KD}}=0.001, \gamma_{\text{rep}}=0.0$) alongside the best $(\lambda_{\text{KD}}, \gamma_{\text{rep}})$ configuration by Stream Mean. Best LLP Stream Mean per dataset is in \textbf{bold}.}
+\label{tab:virtual_drift}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lllcccc}
+\toprule
+Dataset & Method / Loss & $(\lambda_{\text{KD}}, \gamma_{\text{rep}})$ & Task 1 (\%) & Task 2 (\%) & Task 3 (\%) & Stream Mean (\%) \\
+\midrule
+\multirow{5}{*}{Coloured MNIST} & Oracle (Joint) & --- & 95.14 $\pm$ 0.32 & 96.30 $\pm$ 0.57 & 98.31 $\pm$ 0.62 & 96.59 $\pm$ 0.50 \\
+ & Specialised (Per-Task) & --- & 93.23 $\pm$ 0.69 & 95.49 $\pm$ 0.13 & 98.67 $\pm$ 0.07 & 95.80 $\pm$ 0.19 \\
+ & Prop. Match (Base) & (0.001, 0.0) & 92.01 $\pm$ 0.25 & 93.71 $\pm$ 0.42 & 97.26 $\pm$ 0.34 & \textbf{94.33 $\pm$ 0.12} \\
+ & UL Surrogate (Base) & (0.001, 0.0) & 86.56 $\pm$ 1.21 & 89.02 $\pm$ 0.86 & 93.69 $\pm$ 0.34 & 89.76 $\pm$ 0.77 \\
+ & UL Surrogate (Best) & (0.100, 0.0) & 86.70 $\pm$ 1.00 & 89.30 $\pm$ 0.91 & 93.49 $\pm$ 1.74 & 89.83 $\pm$ 1.07 \\
+\midrule
+\multirow{6}{*}{ELEC2} & Oracle (Joint) & --- & 83.38 $\pm$ 0.15 & 76.50 $\pm$ 0.64 & 79.13 $\pm$ 1.09 & 79.67 $\pm$ 0.61 \\
+ & Specialised (Per-Task) & --- & 84.28 $\pm$ 0.15 & 78.53 $\pm$ 0.07 & 79.83 $\pm$ 0.78 & 80.88 $\pm$ 0.30 \\
+ & Prop. Match (Base) & (0.001, 0.0) & 65.28 $\pm$ 5.59 & 68.09 $\pm$ 2.32 & 67.34 $\pm$ 3.24 & 66.90 $\pm$ 3.71 \\
+ & Prop. Match (Best) & (0.050, 0.5) & 70.43 $\pm$ 4.05 & 72.25 $\pm$ 1.03 & 71.21 $\pm$ 0.95 & \textbf{71.30 $\pm$ 1.50} \\
+ & UL Surrogate (Base) & (0.001, 0.0) & 65.98 $\pm$ 2.71 & 63.29 $\pm$ 2.74 & 65.51 $\pm$ 3.45 & 64.93 $\pm$ 2.86 \\
+ & UL Surrogate (Best) & (0.100, 1.0) & 70.34 $\pm$ 4.91 & 69.57 $\pm$ 2.37 & 70.58 $\pm$ 2.98 & 70.16 $\pm$ 3.41 \\
+\midrule
+\multirow{6}{*}{Covertype} & Oracle (Joint) & --- & 80.67 $\pm$ 0.66 & 80.50 $\pm$ 2.05 & 85.33 $\pm$ 0.60 & 82.17 $\pm$ 1.03 \\
+ & Specialised (Per-Task) & --- & 80.19 $\pm$ 0.43 & 79.92 $\pm$ 0.42 & 81.67 $\pm$ 0.36 & 80.59 $\pm$ 0.28 \\
+ & Prop. Match (Base) & (0.001, 0.0) & 54.89 $\pm$ 2.57 & 48.83 $\pm$ 5.63 & 60.17 $\pm$ 2.62 & 54.63 $\pm$ 2.20 \\
+ & Prop. Match (Best) & (0.001, 0.5) & 58.36 $\pm$ 1.22 & 52.47 $\pm$ 3.83 & 63.81 $\pm$ 1.85 & 58.21 $\pm$ 0.67 \\
+ & UL Surrogate (Base) & (0.001, 0.0) & 55.94 $\pm$ 2.28 & 52.81 $\pm$ 3.66 & 66.36 $\pm$ 0.35 & 58.37 $\pm$ 1.88 \\
+ & UL Surrogate (Best) & (0.001, 0.5) & 59.11 $\pm$ 2.76 & 55.22 $\pm$ 3.39 & 62.19 $\pm$ 2.12 & \textbf{58.84 $\pm$ 1.08} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}

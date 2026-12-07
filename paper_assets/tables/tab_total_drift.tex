@@ -1,0 +1,39 @@
+\begin{table*}[t]
+\centering
+\caption{Total drift stability--plasticity trade-off (2 drifted classes, $p=0.5$, budget $B=10\%$, Bagged Medoids (Thresh.+Rank)). Best Stream Mean per dataset in \textbf{bold}.}
+\label{tab:total_drift}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lllcccc}
+\toprule
+Dataset & Loss & $(\lambda_{\text{KD}}, \gamma_{\text{rep}})$ & Task 1 Ret. (\%) & Task 3 Rec. (\%) & Drifted Reg. (\%) & Stream Mean (\%) \\
+\midrule
+\multirow{8}{*}{Coloured MNIST} & Prop. Match & (0.01, 0.0) & 81.38 $\pm$ 0.33 & 95.86 $\pm$ 0.45 & 90.87 $\pm$ 2.28 & 86.91 $\pm$ 0.21 \\
+ & Prop. Match & (0.01, 0.5) & 85.84 $\pm$ 1.94 & 94.81 $\pm$ 0.18 & 83.56 $\pm$ 6.28 & 88.79 $\pm$ 0.88 \\
+ & Prop. Match & (0.05, 0.0) & 81.53 $\pm$ 0.36 & 95.61 $\pm$ 0.31 & 88.47 $\pm$ 4.31 & 87.05 $\pm$ 0.15 \\
+ & Prop. Match & (0.05, 0.5) & 87.83 $\pm$ 0.90 & 94.61 $\pm$ 0.65 & 79.91 $\pm$ 8.25 & \textbf{89.81 $\pm$ 0.95} \\
+ & UL Surrogate & (0.01, 0.0) & 76.51 $\pm$ 1.12 & 92.97 $\pm$ 0.37 & 90.30 $\pm$ 3.46 & 83.08 $\pm$ 0.61 \\
+ & UL Surrogate & (0.01, 0.5) & 70.48 $\pm$ 5.77 & 91.26 $\pm$ 0.70 & 83.45 $\pm$ 5.20 & 81.10 $\pm$ 2.46 \\
+ & UL Surrogate & (0.05, 0.0) & 77.77 $\pm$ 1.53 & 92.80 $\pm$ 0.35 & 87.21 $\pm$ 4.46 & 83.76 $\pm$ 0.50 \\
+ & UL Surrogate & (0.05, 0.5) & 70.87 $\pm$ 5.50 & 90.24 $\pm$ 1.36 & 79.34 $\pm$ 7.44 & 81.10 $\pm$ 2.26 \\
+\midrule
+\multirow{8}{*}{ELEC2} & Prop. Match & (0.01, 0.0) & 48.02 $\pm$ 9.87 & 69.20 $\pm$ 13.74 & 70.86 $\pm$ 25.24 & 58.34 $\pm$ 0.37 \\
+ & Prop. Match & (0.01, 0.5) & 49.87 $\pm$ 11.42 & 67.10 $\pm$ 8.70 & 66.59 $\pm$ 18.76 & 58.37 $\pm$ 2.65 \\
+ & Prop. Match & (0.05, 0.0) & 50.67 $\pm$ 9.72 & 69.18 $\pm$ 10.94 & 68.24 $\pm$ 21.33 & \textbf{59.96 $\pm$ 1.39} \\
+ & Prop. Match & (0.05, 0.5) & 53.18 $\pm$ 13.15 & 66.63 $\pm$ 9.30 & 64.09 $\pm$ 21.05 & 59.93 $\pm$ 3.07 \\
+ & UL Surrogate & (0.01, 0.0) & 41.00 $\pm$ 3.30 & 74.11 $\pm$ 5.18 & 83.21 $\pm$ 6.29 & 56.59 $\pm$ 1.94 \\
+ & UL Surrogate & (0.01, 0.5) & 50.67 $\pm$ 6.38 & 69.04 $\pm$ 5.44 & 70.97 $\pm$ 9.44 & 59.15 $\pm$ 2.23 \\
+ & UL Surrogate & (0.05, 0.0) & 41.76 $\pm$ 2.23 & 73.99 $\pm$ 4.95 & 82.47 $\pm$ 6.30 & 57.01 $\pm$ 1.82 \\
+ & UL Surrogate & (0.05, 0.5) & 51.55 $\pm$ 7.20 & 68.07 $\pm$ 5.40 & 68.93 $\pm$ 9.57 & 59.51 $\pm$ 2.67 \\
+\midrule
+\multirow{8}{*}{Covertype} & Prop. Match & (0.01, 0.0) & 56.67 $\pm$ 2.02 & 65.81 $\pm$ 6.09 & 57.06 $\pm$ 26.82 & 56.97 $\pm$ 5.39 \\
+ & Prop. Match & (0.01, 0.5) & 59.64 $\pm$ 1.86 & 67.56 $\pm$ 4.33 & 60.91 $\pm$ 10.65 & 60.20 $\pm$ 4.73 \\
+ & Prop. Match & (0.05, 0.0) & 57.97 $\pm$ 2.13 & 68.64 $\pm$ 2.34 & 71.31 $\pm$ 12.11 & 58.74 $\pm$ 4.04 \\
+ & Prop. Match & (0.05, 0.5) & 59.25 $\pm$ 2.46 & 64.14 $\pm$ 2.54 & 57.76 $\pm$ 11.76 & 57.97 $\pm$ 2.07 \\
+ & UL Surrogate & (0.01, 0.0) & 57.03 $\pm$ 4.81 & 69.81 $\pm$ 4.07 & 67.11 $\pm$ 15.75 & 59.40 $\pm$ 4.97 \\
+ & UL Surrogate & (0.01, 0.5) & 61.58 $\pm$ 2.21 & 66.11 $\pm$ 4.46 & 64.94 $\pm$ 19.64 & \textbf{60.31 $\pm$ 1.28} \\
+ & UL Surrogate & (0.05, 0.0) & 57.44 $\pm$ 4.62 & 69.94 $\pm$ 3.80 & 68.46 $\pm$ 13.99 & 59.58 $\pm$ 4.86 \\
+ & UL Surrogate & (0.05, 0.5) & 61.53 $\pm$ 1.47 & 64.78 $\pm$ 7.34 & 59.17 $\pm$ 21.92 & 59.78 $\pm$ 1.96 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}

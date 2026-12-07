@@ -1,0 +1,19 @@
+\begin{table*}[t]
+\centering
+\caption{Pure real drift recovery on Coloured MNIST (Prop. Match) at active budget $B=4\%$. Drifted-Region Accuracy (mean $\pm$ std over 3 seeds). Best per scenario in \textbf{bold}.}
+\label{tab:real_drift}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+Strategy & 2 cls, $p=0.2$ & 2 cls, $p=0.5$ & 2 cls, $p=1.0$ & 6 cls, $p=0.2$ & 10 cls, $p=0.2$ \\
+\midrule
+Random & 71.26 $\pm$ 18.44 & \textbf{94.06 $\pm$ 1.62} & 98.91 $\pm$ 0.54 & 66.67 $\pm$ 12.91 & 68.89 $\pm$ 8.71 \\
+Global Medoids & \textbf{85.34 $\pm$ 2.28} & 93.84 $\pm$ 1.49 & 98.70 $\pm$ 0.70 & \textbf{69.31 $\pm$ 6.32} & \textbf{73.96 $\pm$ 4.88} \\
+Bagged Medoids (Naive) & 71.84 $\pm$ 8.01 & 93.61 $\pm$ 1.30 & 98.91 $\pm$ 0.47 & 59.77 $\pm$ 8.32 & 68.06 $\pm$ 5.83 \\
+Bagged Medoids (Ranked) & 49.14 $\pm$ 11.40 & 92.58 $\pm$ 1.58 & 99.01 $\pm$ 0.48 & 55.40 $\pm$ 6.07 & 56.67 $\pm$ 3.97 \\
+Bagged Medoids (Thresh.) & 57.76 $\pm$ 20.20 & 93.38 $\pm$ 2.28 & 98.96 $\pm$ 0.39 & 54.02 $\pm$ 6.09 & 56.04 $\pm$ 2.66 \\
+Bagged Medoids (Thresh.+Rank) & 53.16 $\pm$ 13.83 & 92.81 $\pm$ 1.91 & \textbf{99.06 $\pm$ 0.41} & 55.75 $\pm$ 3.13 & 56.04 $\pm$ 1.16 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
