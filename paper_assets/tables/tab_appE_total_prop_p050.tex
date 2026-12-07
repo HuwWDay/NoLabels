@@ -1,0 +1,65 @@
+\begin{table*}[p]
+\centering
+\caption{Complete concurrent total concept drift comparison under Prop. Match (2 drifted classes, $p=0.50$, mean $\pm$ std over 3 seeds). Regularisation weights $(\lambda_{\text{KD}}, \gamma_{\text{rep}})$ are shown in each dataset header. Best active strategy per dataset and budget is in \textbf{bold}.}
+\label{tab:appE_total_prop_p050}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+Strat. & $B$ & Task 1 Ret. (\%) & Task 3 Rec. (\%) & Drifted Reg. (\%) & Stream Mean (\%) \\
+\midrule
+\multicolumn{6}{l}{\textbf{Coloured MNIST} ($\lambda_{\text{KD}}=0.05, \gamma_{\text{rep}}=0.5$)} \\
+Passive & 0\% & 90.97 $\pm$ 0.39 & 89.20 $\pm$ 2.25 & 21.92 $\pm$ 23.01 & 90.95 $\pm$ 0.44 \\
+\cmidrule(lr){1-6}
+UR & 2\% & \textbf{90.73 $\pm$ 0.44} & 92.11 $\pm$ 0.92 & 52.17 $\pm$ 8.42 & \textbf{91.50 $\pm$ 0.32} \\
+GM & 2\% & 90.58 $\pm$ 0.57 & \textbf{93.31 $\pm$ 1.22} & \textbf{66.10 $\pm$ 12.69} & 91.50 $\pm$ 0.24 \\
+BM-N & 2\% & 89.87 $\pm$ 0.75 & 93.16 $\pm$ 1.25 & 65.41 $\pm$ 12.50 & 91.02 $\pm$ 0.51 \\
+BM-R & 2\% & 90.20 $\pm$ 0.34 & 92.88 $\pm$ 0.99 & 62.33 $\pm$ 8.68 & 91.10 $\pm$ 0.12 \\
+BM-T & 2\% & 90.21 $\pm$ 0.63 & 92.49 $\pm$ 0.97 & 58.79 $\pm$ 9.59 & 91.17 $\pm$ 0.21 \\
+BM-TR & 2\% & 89.88 $\pm$ 0.53 & 93.14 $\pm$ 0.69 & 64.95 $\pm$ 7.40 & 90.92 $\pm$ 0.33 \\
+\cmidrule(lr){1-6}
+UR & 10\% & \textbf{90.52 $\pm$ 0.22} & 93.28 $\pm$ 1.46 & 63.81 $\pm$ 19.30 & \textbf{91.56 $\pm$ 0.37} \\
+GM & 10\% & \textbf{90.52 $\pm$ 0.23} & 93.12 $\pm$ 1.78 & 61.76 $\pm$ 19.72 & 91.30 $\pm$ 0.25 \\
+BM-N & 10\% & 89.39 $\pm$ 0.76 & 94.00 $\pm$ 1.06 & 73.97 $\pm$ 8.05 & 90.79 $\pm$ 0.54 \\
+BM-R & 10\% & 88.87 $\pm$ 0.74 & \textbf{94.61 $\pm$ 0.78} & 77.97 $\pm$ 7.86 & 90.37 $\pm$ 0.80 \\
+BM-T & 10\% & 88.97 $\pm$ 0.35 & 94.36 $\pm$ 0.75 & 77.40 $\pm$ 7.46 & 90.38 $\pm$ 0.67 \\
+BM-TR & 10\% & 87.83 $\pm$ 0.90 & \textbf{94.61 $\pm$ 0.65} & \textbf{79.91 $\pm$ 8.25} & 89.81 $\pm$ 0.95 \\
+\midrule
+\multicolumn{6}{l}{\textbf{ELEC2} ($\lambda_{\text{KD}}=0.05, \gamma_{\text{rep}}=0.5$)} \\
+Passive & 0\% & 62.93 $\pm$ 3.30 & 58.67 $\pm$ 7.18 & 45.61 $\pm$ 13.69 & 62.58 $\pm$ 0.47 \\
+\cmidrule(lr){1-6}
+UR & 2\% & \textbf{57.01 $\pm$ 4.50} & 63.43 $\pm$ 3.46 & 57.86 $\pm$ 6.10 & \textbf{60.45 $\pm$ 2.73} \\
+GM & 2\% & 54.50 $\pm$ 7.02 & 65.54 $\pm$ 5.12 & 60.98 $\pm$ 11.35 & \textbf{60.45 $\pm$ 0.96} \\
+BM-N & 2\% & 53.18 $\pm$ 7.93 & \textbf{66.64 $\pm$ 4.64} & \textbf{63.66 $\pm$ 11.57} & 59.88 $\pm$ 1.74 \\
+BM-R & 2\% & 52.87 $\pm$ 6.26 & 64.60 $\pm$ 10.35 & 59.37 $\pm$ 20.25 & 59.60 $\pm$ 1.02 \\
+BM-T & 2\% & 54.45 $\pm$ 9.78 & 65.19 $\pm$ 8.41 & 61.43 $\pm$ 17.61 & 60.05 $\pm$ 1.57 \\
+BM-TR & 2\% & 54.67 $\pm$ 8.51 & 63.38 $\pm$ 12.08 & 57.67 $\pm$ 22.52 & 59.80 $\pm$ 1.25 \\
+\cmidrule(lr){1-6}
+UR & 10\% & 46.86 $\pm$ 8.17 & 70.56 $\pm$ 3.74 & 73.82 $\pm$ 6.79 & 58.42 $\pm$ 2.58 \\
+GM & 10\% & 44.06 $\pm$ 4.90 & \textbf{72.12 $\pm$ 1.80} & \textbf{76.65 $\pm$ 2.50} & 57.18 $\pm$ 2.99 \\
+BM-N & 10\% & 45.25 $\pm$ 5.73 & 69.99 $\pm$ 4.19 & 73.03 $\pm$ 9.39 & 57.58 $\pm$ 1.70 \\
+BM-R & 10\% & 52.30 $\pm$ 11.46 & 67.16 $\pm$ 8.86 & 64.81 $\pm$ 20.19 & 59.81 $\pm$ 2.79 \\
+BM-T & 10\% & \textbf{54.25 $\pm$ 9.11} & 64.81 $\pm$ 7.00 & 60.47 $\pm$ 15.87 & 59.78 $\pm$ 1.85 \\
+BM-TR & 10\% & 53.18 $\pm$ 13.15 & 66.63 $\pm$ 9.30 & 64.09 $\pm$ 21.05 & \textbf{59.93 $\pm$ 3.07} \\
+\midrule
+\multicolumn{6}{l}{\textbf{Covertype} ($\lambda_{\text{KD}}=0.05, \gamma_{\text{rep}}=0.5$)} \\
+Passive & 0\% & 59.75 $\pm$ 0.96 & 63.56 $\pm$ 2.72 & 50.05 $\pm$ 23.92 & 56.44 $\pm$ 2.79 \\
+\cmidrule(lr){1-6}
+UR & 2\% & \textbf{60.56 $\pm$ 1.10} & \textbf{66.36 $\pm$ 4.85} & 56.35 $\pm$ 30.60 & 57.95 $\pm$ 3.28 \\
+GM & 2\% & 58.33 $\pm$ 1.67 & 64.89 $\pm$ 2.36 & \textbf{56.42 $\pm$ 15.15} & 57.32 $\pm$ 3.15 \\
+BM-N & 2\% & 59.78 $\pm$ 1.50 & 65.67 $\pm$ 3.34 & 54.64 $\pm$ 20.22 & \textbf{59.53 $\pm$ 3.66} \\
+BM-R & 2\% & 59.14 $\pm$ 0.54 & 65.06 $\pm$ 3.13 & 53.63 $\pm$ 19.74 & 58.17 $\pm$ 2.83 \\
+BM-T & 2\% & 59.72 $\pm$ 1.00 & 65.39 $\pm$ 2.31 & 53.72 $\pm$ 20.78 & 58.33 $\pm$ 3.15 \\
+BM-TR & 2\% & 59.28 $\pm$ 0.77 & 65.33 $\pm$ 2.62 & 53.84 $\pm$ 19.79 & 58.19 $\pm$ 2.74 \\
+\cmidrule(lr){1-6}
+UR & 10\% & 60.83 $\pm$ 2.40 & \textbf{69.72 $\pm$ 4.96} & \textbf{69.37 $\pm$ 19.49} & 60.67 $\pm$ 3.48 \\
+GM & 10\% & \textbf{61.00 $\pm$ 1.28} & 69.17 $\pm$ 5.41 & 65.24 $\pm$ 15.07 & 60.22 $\pm$ 4.82 \\
+BM-N & 10\% & 60.11 $\pm$ 1.64 & 67.47 $\pm$ 3.47 & 57.64 $\pm$ 15.65 & \textbf{60.89 $\pm$ 3.60} \\
+BM-R & 10\% & 59.25 $\pm$ 2.46 & 64.14 $\pm$ 2.54 & 57.76 $\pm$ 11.76 & 57.97 $\pm$ 2.07 \\
+BM-T & 10\% & 60.17 $\pm$ 2.31 & 65.89 $\pm$ 5.72 & 54.57 $\pm$ 21.09 & 60.48 $\pm$ 4.35 \\
+BM-TR & 10\% & 59.25 $\pm$ 2.46 & 64.14 $\pm$ 2.54 & 57.76 $\pm$ 11.76 & 57.97 $\pm$ 2.07 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}

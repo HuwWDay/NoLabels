@@ -1,0 +1,78 @@
+\begin{table*}[p]
+\centering
+\caption{Complete pure real drift sweep on Standard MNIST under UL Surrogate ($\lambda_{\text{KD}}=0$, mean $\pm$ std over 3 seeds). Passive ($B=0\%$) baselines are reported in each regime header; best active strategy per column is in \textbf{bold}.}
+\label{tab:appE_real_standard_mnist_ul}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Strat. & $B=2\%$ Drift (\%) & $B=4\%$ Drift (\%) & $B=10\%$ Drift (\%) & $B=20\%$ Drift (\%) \\
+\midrule
+\multicolumn{5}{l}{\textbf{Intensity: 2 cls, $p=0.10$} \textit{(Passive $B=0\%$: Drift 35.98 $\pm$ 30.38)}} \\
+UR & \textbf{59.26 $\pm$ 23.83} & 39.15 $\pm$ 14.23 & 65.61 $\pm$ 1.83 & 59.26 $\pm$ 4.85 \\
+GM & 58.20 $\pm$ 20.16 & 55.03 $\pm$ 18.26 & 60.85 $\pm$ 5.10 & 54.50 $\pm$ 5.10 \\
+BM-N & 57.14 $\pm$ 26.70 & \textbf{70.37 $\pm$ 11.48} & \textbf{71.43 $\pm$ 13.56} & 65.08 $\pm$ 16.72 \\
+BM-R & 58.20 $\pm$ 23.40 & 61.38 $\pm$ 15.00 & 58.73 $\pm$ 18.31 & 64.55 $\pm$ 14.23 \\
+BM-T & 46.56 $\pm$ 17.70 & 66.67 $\pm$ 19.51 & 60.85 $\pm$ 24.40 & 64.55 $\pm$ 17.12 \\
+BM-TR & 56.08 $\pm$ 15.25 & 61.38 $\pm$ 16.06 & 61.38 $\pm$ 16.67 & \textbf{67.20 $\pm$ 18.80} \\
+\midrule
+\multicolumn{5}{l}{\textbf{Intensity: 2 cls, $p=0.20$} \textit{(Passive $B=0\%$: Drift 58.17 $\pm$ 15.66)}} \\
+UR & 60.51 $\pm$ 11.80 & 65.82 $\pm$ 11.18 & \textbf{75.58 $\pm$ 5.92} & \textbf{77.49 $\pm$ 4.61} \\
+GM & \textbf{64.76 $\pm$ 15.16} & 63.27 $\pm$ 8.67 & 68.15 $\pm$ 7.35 & 68.15 $\pm$ 2.92 \\
+BM-N & 63.27 $\pm$ 16.76 & \textbf{71.76 $\pm$ 8.55} & 71.34 $\pm$ 1.27 & 74.10 $\pm$ 5.42 \\
+BM-R & 50.96 $\pm$ 18.23 & 54.14 $\pm$ 21.31 & 53.08 $\pm$ 15.42 & 72.82 $\pm$ 5.15 \\
+BM-T & 53.93 $\pm$ 19.75 & 57.32 $\pm$ 22.89 & 55.84 $\pm$ 20.68 & 63.27 $\pm$ 19.20 \\
+BM-TR & 53.29 $\pm$ 18.43 & 54.78 $\pm$ 17.94 & 52.65 $\pm$ 16.98 & 72.82 $\pm$ 5.15 \\
+\midrule
+\multicolumn{5}{l}{\textbf{Intensity: 2 cls, $p=0.50$} \textit{(Passive $B=0\%$: Drift 86.43 $\pm$ 1.30)}} \\
+UR & 85.40 $\pm$ 4.25 & 89.00 $\pm$ 2.19 & 89.52 $\pm$ 2.98 & 90.89 $\pm$ 3.22 \\
+GM & 88.40 $\pm$ 2.46 & 86.25 $\pm$ 2.78 & 88.66 $\pm$ 3.61 & 88.32 $\pm$ 3.62 \\
+BM-N & \textbf{92.10 $\pm$ 2.22} & 91.67 $\pm$ 1.64 & \textbf{93.38 $\pm$ 1.90} & 92.61 $\pm$ 0.60 \\
+BM-R & 77.58 $\pm$ 25.26 & 91.92 $\pm$ 1.27 & 92.53 $\pm$ 0.93 & \textbf{93.81 $\pm$ 2.20} \\
+BM-T & 91.07 $\pm$ 2.07 & 92.10 $\pm$ 1.93 & 93.21 $\pm$ 0.79 & 93.47 $\pm$ 1.42 \\
+BM-TR & 90.38 $\pm$ 1.07 & \textbf{92.27 $\pm$ 1.61} & 92.70 $\pm$ 1.19 & \textbf{93.81 $\pm$ 2.20} \\
+\midrule
+\multicolumn{5}{l}{\textbf{Intensity: 2 cls, $p=1.00$} \textit{(Passive $B=0\%$: Drift 96.77 $\pm$ 2.13)}} \\
+UR & 97.55 $\pm$ 1.11 & 97.81 $\pm$ 0.83 & 98.33 $\pm$ 0.24 & 98.23 $\pm$ 0.55 \\
+GM & 97.86 $\pm$ 1.15 & 97.97 $\pm$ 0.78 & 98.12 $\pm$ 0.68 & 98.07 $\pm$ 0.33 \\
+BM-N & 98.28 $\pm$ 0.87 & 98.12 $\pm$ 0.68 & 98.44 $\pm$ 0.41 & 98.70 $\pm$ 0.39 \\
+BM-R & \textbf{98.59 $\pm$ 0.41} & 98.18 $\pm$ 0.72 & \textbf{98.85 $\pm$ 0.50} & \textbf{98.80 $\pm$ 0.48} \\
+BM-T & 98.39 $\pm$ 0.63 & \textbf{98.49 $\pm$ 0.63} & \textbf{98.85 $\pm$ 0.50} & 98.75 $\pm$ 0.72 \\
+BM-TR & 98.49 $\pm$ 0.72 & 98.28 $\pm$ 0.81 & 98.80 $\pm$ 0.36 & \textbf{98.80 $\pm$ 0.48} \\
+\midrule
+\multicolumn{5}{l}{\textbf{Spread: 4 cls, $p=0.20$} \textit{(Passive $B=0\%$: Drift 65.02 $\pm$ 7.80)}} \\
+UR & 66.54 $\pm$ 8.18 & 71.10 $\pm$ 2.12 & 71.23 $\pm$ 1.76 & \textbf{77.06 $\pm$ 4.58} \\
+GM & 67.68 $\pm$ 7.76 & \textbf{74.27 $\pm$ 5.27} & \textbf{73.64 $\pm$ 2.88} & 76.93 $\pm$ 4.54 \\
+BM-N & \textbf{69.46 $\pm$ 5.69} & 68.19 $\pm$ 1.95 & 71.74 $\pm$ 0.96 & 74.78 $\pm$ 0.88 \\
+BM-R & 62.48 $\pm$ 8.16 & 59.06 $\pm$ 7.55 & 63.88 $\pm$ 5.98 & 67.93 $\pm$ 13.39 \\
+BM-T & 57.16 $\pm$ 5.72 & 56.78 $\pm$ 11.00 & 57.03 $\pm$ 11.48 & 70.98 $\pm$ 4.81 \\
+BM-TR & 63.24 $\pm$ 5.46 & 60.84 $\pm$ 4.61 & 58.30 $\pm$ 14.03 & 70.09 $\pm$ 9.66 \\
+\midrule
+\multicolumn{5}{l}{\textbf{Spread: 6 cls, $p=0.20$} \textit{(Passive $B=0\%$: Drift 59.13 $\pm$ 7.85)}} \\
+UR & 61.92 $\pm$ 8.89 & 71.34 $\pm$ 4.84 & \textbf{73.15 $\pm$ 2.83} & \textbf{77.60 $\pm$ 4.54} \\
+GM & \textbf{70.97 $\pm$ 5.78} & \textbf{72.32 $\pm$ 2.20} & 73.08 $\pm$ 1.48 & 73.38 $\pm$ 2.76 \\
+BM-N & 64.78 $\pm$ 15.64 & 66.59 $\pm$ 14.09 & 69.08 $\pm$ 7.74 & 74.74 $\pm$ 1.76 \\
+BM-R & 57.62 $\pm$ 10.45 & 56.26 $\pm$ 12.81 & 60.63 $\pm$ 11.99 & 73.60 $\pm$ 3.58 \\
+BM-T & 61.92 $\pm$ 11.16 & 59.35 $\pm$ 12.21 & 63.20 $\pm$ 12.70 & 66.97 $\pm$ 7.89 \\
+BM-TR & 58.45 $\pm$ 9.60 & 58.60 $\pm$ 12.47 & 59.20 $\pm$ 12.81 & 73.60 $\pm$ 3.58 \\
+\midrule
+\multicolumn{5}{l}{\textbf{Spread: 8 cls, $p=0.20$} \textit{(Passive $B=0\%$: Drift 64.00 $\pm$ 5.85)}} \\
+UR & 65.88 $\pm$ 7.34 & 72.62 $\pm$ 9.89 & 75.77 $\pm$ 2.37 & 77.53 $\pm$ 3.98 \\
+GM & 72.62 $\pm$ 8.51 & \textbf{73.28 $\pm$ 5.93} & 74.44 $\pm$ 5.00 & 77.53 $\pm$ 2.82 \\
+BM-N & \textbf{72.98 $\pm$ 4.95} & 71.40 $\pm$ 7.75 & \textbf{76.14 $\pm$ 4.47} & \textbf{77.66 $\pm$ 2.43} \\
+BM-R & 64.66 $\pm$ 10.54 & 62.54 $\pm$ 10.98 & 69.76 $\pm$ 6.48 & 76.93 $\pm$ 3.22 \\
+BM-T & 61.57 $\pm$ 5.21 & 64.18 $\pm$ 11.49 & 65.45 $\pm$ 7.90 & 70.07 $\pm$ 9.20 \\
+BM-TR & 62.78 $\pm$ 5.90 & 64.12 $\pm$ 11.64 & 64.54 $\pm$ 12.79 & 76.93 $\pm$ 3.22 \\
+\midrule
+\multicolumn{5}{l}{\textbf{Spread: 10 cls, $p=0.20$} \textit{(Passive $B=0\%$: Drift 61.22 $\pm$ 3.89)}} \\
+UR & 65.10 $\pm$ 6.45 & 69.75 $\pm$ 6.20 & \textbf{73.89 $\pm$ 4.59} & 74.15 $\pm$ 3.47 \\
+GM & \textbf{72.95 $\pm$ 3.78} & \textbf{73.00 $\pm$ 6.76} & 72.84 $\pm$ 7.21 & \textbf{76.24 $\pm$ 1.89} \\
+BM-N & 65.57 $\pm$ 9.43 & 68.97 $\pm$ 7.57 & 72.74 $\pm$ 8.28 & 76.03 $\pm$ 0.50 \\
+BM-R & 63.11 $\pm$ 10.15 & 62.11 $\pm$ 11.53 & 62.27 $\pm$ 5.04 & 74.52 $\pm$ 2.54 \\
+BM-T & 62.85 $\pm$ 10.15 & 63.27 $\pm$ 10.00 & 61.59 $\pm$ 8.26 & 70.85 $\pm$ 9.99 \\
+BM-TR & 60.39 $\pm$ 12.04 & 64.68 $\pm$ 11.33 & 62.79 $\pm$ 9.18 & 75.77 $\pm$ 1.58 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
